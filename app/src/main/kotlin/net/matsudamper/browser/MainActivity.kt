@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsSessionToken
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private val pageTranslationWebExtension: PageTranslationWebExtension by inject()
     private val translatorApiWebExtension: TranslatorApiWebExtension by inject()
     private val browserViewModel: BrowserViewModel by viewModel()
+    private val pendingNewTabRequests: PendingNewTabRequestsViewModel by viewModels()
     private lateinit var extensionInstaller: WebExtensionInstaller
     private var pendingActivityResult: GeckoResult<Intent>? = null
     private var geckoInitialized by mutableStateOf(false)
@@ -76,12 +78,10 @@ class MainActivity : ComponentActivity() {
     private var webExtensionWarmUpInProgress = false
     private var webExtensionWarmUpRetryCount = 0
     private val consumedOpenDownloadsRequestIds: MutableSet<String> = mutableSetOf()
-    private val createNewTabChannel = Channel<NewTabRequest>(Channel.UNLIMITED)
     private val openDownloadsChannel = Channel<OpenDownloadsRequest>(Channel.CONFLATED)
 
     // リコンポーズのたびに新しい Flow が生成されチャネルがキャンセルされるのを防ぐため、
     // Composable の外でプロパティとして保持する
-    private val newTabUrlFlow = createNewTabChannel.receiveAsFlow()
     private val openDownloadsFlow = openDownloadsChannel.receiveAsFlow()
 
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
@@ -173,7 +173,12 @@ class MainActivity : ComponentActivity() {
                 dispatchOpenDownloadsIntent(intent)
             }
         }
-        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS) {
+        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS &&
+            LaunchIntentDeepLinkPolicy.shouldDispatch(
+                isActivityRecreated = savedInstanceState != null,
+                intentFlags = intent.flags,
+            )
+        ) {
             dispatchDeepLinkIntent(intent)
         }
 
@@ -188,7 +193,7 @@ class MainActivity : ComponentActivity() {
                 if (geckoInitialized) {
                     BrowserApp(
                         viewModel = browserViewModel,
-                        newTabUrlFlow = newTabUrlFlow,
+                        newTabUrlFlow = pendingNewTabRequests.requests,
                         openDownloadsFlow = openDownloadsFlow,
                         onOpenDownloadsRequestConsumed = ::markOpenDownloadsIntentConsumed,
                         onInstallExtensionRequest = { pageUrl ->
@@ -370,13 +375,12 @@ class MainActivity : ComponentActivity() {
         dispatchDeepLinkIntent(intent)
     }
 
-    /** VIEW Intent の URL を新規タブ要求として流す。重複判定は [DeepLinkIntentConsumption] に従う */
+    /** VIEW Intent の URL を新規タブ要求として流す */
     private fun dispatchDeepLinkIntent(intent: Intent) {
-        if (DeepLinkIntentConsumption.isConsumed(intent)) return
         val url = ExternalInitialUrlPolicy.sanitize(intent.dataString) ?: return
         val handoff = consumeCustomTabHandoff(intent)
         releaseClosedHandoffSession(handoff)
-        val result = createNewTabChannel.trySend(
+        val result = pendingNewTabRequests.enqueue(
             NewTabRequest(
                 url = url,
                 handedOffSession = handoff?.session?.takeIf { it.isOpen },
@@ -386,9 +390,7 @@ class MainActivity : ComponentActivity() {
         )
         if (result.isFailure) {
             Log.e("MainActivity", "URL の送信に失敗: $url, reason=${result.exceptionOrNull()}")
-            return
         }
-        DeepLinkIntentConsumption.markConsumed(intent)
     }
 
     /**
@@ -403,7 +405,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * カスタムタブからの「ブラウザで開く」遷移であれば、預けられた GeckoSession を取り出す。
-     * トークンは一度のみ消費され、構成変更後の再 onCreate では null（重複生成は URL 重複判定で防止）。
+     * トークンは一度のみ消費される。
      */
     private fun consumeCustomTabHandoff(intent: Intent): CustomTabHandoffStore.Handoff? {
         val token = intent.getStringExtra(CustomTabHandoffStore.EXTRA_HANDOFF_TOKEN) ?: return null

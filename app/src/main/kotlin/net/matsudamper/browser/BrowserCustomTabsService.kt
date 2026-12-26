@@ -25,6 +25,7 @@ class BrowserCustomTabsService : CustomTabsService() {
         extras: Bundle?,
         otherLikelyBundles: List<Bundle>?,
     ): Boolean {
+        if (url != null && ExternalInitialUrlPolicy.sanitize(url.toString()) == null) return false
         customTabsWarmupStore.onMayLaunchUrl(
             token = sessionToken,
             url = url,
