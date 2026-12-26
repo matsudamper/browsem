@@ -46,11 +46,9 @@ import androidx.navigation3.ui.defaultTransitionSpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -67,7 +65,6 @@ import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.data.forminput.parseFormInputPageKey
 import net.matsudamper.browser.data.history.HistoryRepository
 import net.matsudamper.browser.data.websuggestion.WebSuggestionRepository
-import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
 import net.matsudamper.browser.navigation.AddressEditNavContent
 import net.matsudamper.browser.navigation.AddressesNavContent
 import net.matsudamper.browser.navigation.AppDestination
@@ -90,7 +87,6 @@ import net.matsudamper.browser.navigation.SiteSettingsNavContent
 import net.matsudamper.browser.navigation.WebAppsNavContent
 import net.matsudamper.browser.screen.browser.BrowserScreenViewModel
 import net.matsudamper.browser.screen.tab.TabsScreenViewModel
-import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.browser.BrowserScreen
 import net.matsudamper.browser.ui.common.BrowserTheme
@@ -123,10 +119,6 @@ internal fun BrowserApp(
             // 履歴・ダウンロード画面から URL を開く際、内側ナビのタブ選択が必要。
             // MainBrowserContent がコンポジションに戻ってから消費される。
             val selectTabRequester = remember { SelectTabRequester() }
-            val tabGroupRepository: TabGroupRepository = koinInject()
-            val profileRepository: ProfileRepository = koinInject()
-            val pageTranslationWebExtension: PageTranslationWebExtension = koinInject()
-            val translatorApiWebExtension: TranslatorApiWebExtension = koinInject()
             // uiState を直接キャプチャすると更新のたびにラムダが作り直され、
             // BrowserAppShell の外部タブ要求の収集が再起動して処理中の要求が失われる
             val callbacks = uiState.callbacks
@@ -138,75 +130,10 @@ internal fun BrowserApp(
                 onOpenDownloadsRequestConsumed = onOpenDownloadsRequestConsumed,
                 newTabUrlFlow = newTabUrlFlow,
                 onExternalTabRequest = { request ->
-                    val requestedSession = request.handedOffSession
-                    // 載せるまでに画面が終わると、このセッションはどの Controller も破棄を通知しない
-                    var handedOffSessionAttached = false
-                    val newTab = try {
-                        viewModel.setupComplete.await()
-                        val tabId = UUID.randomUUID().toString()
-                        // 要求から実際に載せるまでの間にコンテンツプロセスが停止していることがある。
-                        // 閉じたセッションを載せると SessionState 経由の復元へ落ちられない。
-                        val handedOffSession = requestedSession?.takeIf { it.isOpen }
-                        // 引き渡されたセッションは contextId が既に決まっているため、そのプロファイルへ載せる。
-                        // 有効プロファイルのグループへ入れると、一覧と実際の Cookie 分離が食い違う
-                        val activeProfileId = viewModel.browserTabController.activeProfileId
-                        val targetProfileId = if (handedOffSession != null) {
-                            ProfileId.fromGeckoContextId(handedOffSession.settings.contextId)
-                        } else {
-                            activeProfileId
-                        }
-                        if (targetProfileId != activeProfileId) {
-                            profileRepository.setActiveProfile(targetProfileId)
-                        }
-                        val groupId = tabGroupRepository.getGroupIdForExternalTab(targetProfileId)
-                        if (groupId != null) {
-                            tabGroupRepository.assignTabToGroup(tabId, groupId)
-                        }
-                        if (handedOffSession != null) {
-                            // カスタムタブから引き渡されたセッションは開いたまま載せる。open→restoreState で
-                            // 復元すると読み込みが走り、ワンタイムトークンや POST 結果のページが壊れる。
-                            viewModel.browserTabController.createAndAppendTabWithSession(
-                                session = handedOffSession,
-                                tabId = tabId,
-                                initialUrl = request.url,
-                            ).also { tab ->
-                                handedOffSessionAttached = true
-                                // 載せた直後に強制終了されてもページを復元できるよう、
-                                // 引き渡し先の delegate 経由で SessionState を保存し直す。
-                                tab.session.flushSessionState()
-                            }
-                        } else {
-                            viewModel.browserTabController.createAndAppendTab(
-                                tabId = tabId,
-                                initialUrl = request.url,
-                                restoredSessionState = request.sessionState,
-                                initialReferrerUrl = request.referrerUrl,
-                                insertAfterSelectedTab = false,
-                                profileId = targetProfileId,
-                            )
-                        }
-                    } finally {
-                        if (requestedSession != null && !handedOffSessionAttached) {
-                            pageTranslationWebExtension.unregisterSession(requestedSession)
-                            translatorApiWebExtension.unregisterSession(requestedSession)
-                        }
-                    }
-                    callbacks.onExternalTabOpened(newTab.tabId, request.url)
-                    selectTabRequester.request(newTab.tabId)
+                    selectTabRequester.request(callbacks.onOpenExternalTab(request))
                 },
                 onNavigateToUrl = { url ->
-                    val tabId = UUID.randomUUID().toString()
-                    val profileId = viewModel.browserTabController.activeProfileId
-                    val groupId = tabGroupRepository.getGroupIdForExternalTab(profileId)
-                    if (groupId != null) {
-                        tabGroupRepository.assignTabToGroup(tabId, groupId)
-                    }
-                    val newTab = viewModel.browserTabController.createAndAppendTab(
-                        tabId = tabId,
-                        initialUrl = url,
-                        profileId = profileId,
-                    )
-                    selectTabRequester.request(newTab.tabId)
+                    selectTabRequester.request(callbacks.onOpenUrlInNewTab(url))
                 },
             ) { outerNavActions ->
                 MainBrowserContent(
@@ -483,18 +410,6 @@ private fun MainBrowserContent(
 
     val scope = rememberCoroutineScope()
 
-    suspend fun assignTabToOpenerGroup(tabId: String, openerTabId: String) {
-        val openerGroupId = tabGroupRepository.observeTabGroupAssignments()
-            .first()
-            .find { it.tabId == openerTabId }
-            ?.groupId
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { TabGroupId(it) }
-        if (openerGroupId != null) {
-            tabGroupRepository.assignTabToGroup(tabId, openerGroupId)
-        }
-    }
-
     LaunchedEffect(viewModel) {
         // 構成変更後は onTabsRestored が既に消費済み。NavBackStack が Setup に戻ったり
         // 別タブに復元されたりしても、ViewModel 上の選択タブへ戻す。
@@ -727,13 +642,10 @@ private fun MainBrowserContent(
                                     },
                                     browserSessionLifecycleController = browserSessionLifecycleController,
                                     onOpenNewSessionRequest = { uri ->
-                                        val newTab = browserTabController.createTabForNewSession(
-                                            initialUrl = uri,
+                                        val newTab = uiState.callbacks.onCreateTabForNewSession(
+                                            url = uri,
                                             openerTabId = key.tabId,
                                         )
-                                        scope.launch {
-                                            assignTabToOpenerGroup(newTab.tabId, key.tabId)
-                                        }
                                         WindowOpenSessionPolicy.scheduleSelectAfterCallback(
                                             selectTab = { selectTab(newTab.tabId, key) },
                                             retainOpeners = {
@@ -747,15 +659,12 @@ private fun MainBrowserContent(
                                     },
                                     onOpenNewTabRequest = { uri, referrerUrl ->
                                         scope.launch {
-                                            val tabId = UUID.randomUUID().toString()
-                                            assignTabToOpenerGroup(tabId, key.tabId)
-                                            val newTab = browserTabController.createAndAppendTab(
-                                                tabId = tabId,
-                                                initialUrl = uri,
+                                            val newTabId = uiState.callbacks.onOpenTabFromOpener(
+                                                url = uri,
+                                                referrerUrl = referrerUrl,
                                                 openerTabId = key.tabId,
-                                                initialReferrerUrl = referrerUrl,
                                             )
-                                            selectTab(newTab.tabId, key)
+                                            selectTab(newTabId, key)
                                         }
                                     },
                                     onCloseTab = {
@@ -805,9 +714,9 @@ private fun MainBrowserContent(
                                     if (nextSelectedTabId == null && wasCurrentBrowserTab) {
                                         scope.launch {
                                             val newTabId = uiState.callbacks.onCreateHomepageTab(
-                                                tabId = UUID.randomUUID().toString(),
                                                 insertAfterSelectedTab = true,
                                                 profileId = null,
+                                                groupId = null,
                                             )
                                             selectTab(newTabId, null)
                                         }
@@ -827,14 +736,10 @@ private fun MainBrowserContent(
 
                                 override fun openNewTab(currentGroupId: TabGroupId?, profileId: ProfileId) {
                                     scope.launch {
-                                        val tabId = UUID.randomUUID().toString()
-                                        if (currentGroupId != null) {
-                                            tabGroupRepository.assignTabToGroup(tabId, currentGroupId)
-                                        }
                                         val newTabId = uiState.callbacks.onCreateHomepageTab(
-                                            tabId = tabId,
                                             insertAfterSelectedTab = false,
                                             profileId = profileId,
+                                            groupId = currentGroupId,
                                         )
                                         selectTab(newTabId, null)
                                     }

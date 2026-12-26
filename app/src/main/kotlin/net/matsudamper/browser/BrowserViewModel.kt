@@ -34,6 +34,7 @@ import net.matsudamper.browser.data.SemanticSearchProvider
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SiteSettingsRepository
+import net.matsudamper.browser.data.TabGroupId
 import net.matsudamper.browser.data.TabGroupRepository
 import net.matsudamper.browser.data.TabRepository
 import net.matsudamper.browser.data.ThemeMode
@@ -66,13 +67,29 @@ internal data class BrowserAppUiState(
 ) {
     @Stable
     interface Callbacks {
-        /** 外部 Intent から開いたタブを登録する。開く前の選択タブを記録するため、タブを選択する前に呼ぶ */
-        fun onExternalTabOpened(tabId: String, initialUrl: String)
+        /**
+         * 外部 Intent の要求からタブを作成し、そのタブ ID を返す。
+         * 開く前の選択タブを記録するため、返ったタブを選択する前に呼ぶ
+         */
+        suspend fun onOpenExternalTab(request: NewTabRequest): String
+
+        /** 履歴やダウンロードの URL を開くタブを作成し、そのタブ ID を返す */
+        suspend fun onOpenUrlInNewTab(url: String): String
+
+        /** 開いた元のタブと同じグループにタブを作成し、そのタブ ID を返す */
+        suspend fun onOpenTabFromOpener(url: String, referrerUrl: String?, openerTabId: String): String
+
+        /** window.open などで Gecko から要求された新規セッションのタブを作成する */
+        fun onCreateTabForNewSession(url: String, openerTabId: String): BrowserTab
         fun onExternalDownloadDialogResolved(tabId: String)
         fun onMoveTabToProfile(tabId: String, url: String, profileId: ProfileId)
 
-        /** ホームページを開くタブを作成し、そのタブ ID を返す */
-        suspend fun onCreateHomepageTab(tabId: String, insertAfterSelectedTab: Boolean, profileId: ProfileId?): String
+        /** ホームページを開くタブを作成し、そのタブ ID を返す。[groupId] が null のときはグループを指定しない */
+        suspend fun onCreateHomepageTab(
+            insertAfterSelectedTab: Boolean,
+            profileId: ProfileId?,
+            groupId: TabGroupId?,
+        ): String
     }
 }
 
@@ -182,8 +199,20 @@ internal class BrowserViewModel(
     }
 
     private val uiCallbacks = object : BrowserAppUiState.Callbacks {
-        override fun onExternalTabOpened(tabId: String, initialUrl: String) {
-            registerExternalTab(tabId, initialUrl)
+        override suspend fun onOpenExternalTab(request: NewTabRequest): String {
+            return openExternalTab(request)
+        }
+
+        override suspend fun onOpenUrlInNewTab(url: String): String {
+            return openUrlInNewTab(url)
+        }
+
+        override suspend fun onOpenTabFromOpener(url: String, referrerUrl: String?, openerTabId: String): String {
+            return openTabFromOpener(url = url, referrerUrl = referrerUrl, openerTabId = openerTabId)
+        }
+
+        override fun onCreateTabForNewSession(url: String, openerTabId: String): BrowserTab {
+            return createTabForNewSession(url = url, openerTabId = openerTabId)
         }
 
         override fun onExternalDownloadDialogResolved(tabId: String) {
@@ -195,10 +224,14 @@ internal class BrowserViewModel(
         }
 
         override suspend fun onCreateHomepageTab(
-            tabId: String,
             insertAfterSelectedTab: Boolean,
             profileId: ProfileId?,
+            groupId: TabGroupId?,
         ): String {
+            val tabId = UUID.randomUUID().toString()
+            if (groupId != null) {
+                tabGroupRepository.assignTabToGroup(tabId, groupId)
+            }
             return createTabWithHomepage(
                 tabId = tabId,
                 insertAfterSelectedTab = insertAfterSelectedTab,
@@ -538,6 +571,112 @@ internal class BrowserViewModel(
             insertAfterSelectedTab = insertAfterSelectedTab,
             profileId = profileId,
         )
+    }
+
+    private suspend fun openExternalTab(request: NewTabRequest): String {
+        val requestedSession = request.handedOffSession
+        // 載せるまでに画面が終わると、このセッションはどの Controller も破棄を通知しない
+        var handedOffSessionAttached = false
+        val newTab = try {
+            setupComplete.await()
+            val tabId = UUID.randomUUID().toString()
+            // 要求から実際に載せるまでの間にコンテンツプロセスが停止していることがある。
+            // 閉じたセッションを載せると SessionState 経由の復元へ落ちられない。
+            val handedOffSession = requestedSession?.takeIf { it.isOpen }
+            // 引き渡されたセッションは contextId が既に決まっているため、そのプロファイルへ載せる。
+            // 有効プロファイルのグループへ入れると、一覧と実際の Cookie 分離が食い違う
+            val activeProfileId = browserTabController.activeProfileId
+            val targetProfileId = if (handedOffSession != null) {
+                ProfileId.fromGeckoContextId(handedOffSession.settings.contextId)
+            } else {
+                activeProfileId
+            }
+            if (targetProfileId != activeProfileId) {
+                profileRepository.setActiveProfile(targetProfileId)
+            }
+            val groupId = tabGroupRepository.getGroupIdForExternalTab(targetProfileId)
+            if (groupId != null) {
+                tabGroupRepository.assignTabToGroup(tabId, groupId)
+            }
+            if (handedOffSession != null) {
+                // カスタムタブから引き渡されたセッションは開いたまま載せる。open→restoreState で
+                // 復元すると読み込みが走り、ワンタイムトークンや POST 結果のページが壊れる。
+                browserTabController.createAndAppendTabWithSession(
+                    session = handedOffSession,
+                    tabId = tabId,
+                    initialUrl = request.url,
+                ).also { tab ->
+                    handedOffSessionAttached = true
+                    // 載せた直後に強制終了されてもページを復元できるよう、
+                    // 引き渡し先の delegate 経由で SessionState を保存し直す。
+                    tab.session.flushSessionState()
+                }
+            } else {
+                browserTabController.createAndAppendTab(
+                    tabId = tabId,
+                    initialUrl = request.url,
+                    restoredSessionState = request.sessionState,
+                    initialReferrerUrl = request.referrerUrl,
+                    insertAfterSelectedTab = false,
+                    profileId = targetProfileId,
+                )
+            }
+        } finally {
+            if (requestedSession != null && !handedOffSessionAttached) {
+                pageTranslationWebExtension.unregisterSession(requestedSession)
+                translatorApiWebExtension.unregisterSession(requestedSession)
+            }
+        }
+        registerExternalTab(newTab.tabId, request.url)
+        return newTab.tabId
+    }
+
+    private suspend fun openUrlInNewTab(url: String): String {
+        val tabId = UUID.randomUUID().toString()
+        val profileId = browserTabController.activeProfileId
+        val groupId = tabGroupRepository.getGroupIdForExternalTab(profileId)
+        if (groupId != null) {
+            tabGroupRepository.assignTabToGroup(tabId, groupId)
+        }
+        return browserTabController.createAndAppendTab(
+            tabId = tabId,
+            initialUrl = url,
+            profileId = profileId,
+        ).tabId
+    }
+
+    private suspend fun openTabFromOpener(url: String, referrerUrl: String?, openerTabId: String): String {
+        val tabId = UUID.randomUUID().toString()
+        assignTabToOpenerGroup(tabId = tabId, openerTabId = openerTabId)
+        return browserTabController.createAndAppendTab(
+            tabId = tabId,
+            initialUrl = url,
+            openerTabId = openerTabId,
+            initialReferrerUrl = referrerUrl,
+        ).tabId
+    }
+
+    private fun createTabForNewSession(url: String, openerTabId: String): BrowserTab {
+        val newTab = browserTabController.createTabForNewSession(
+            initialUrl = url,
+            openerTabId = openerTabId,
+        )
+        viewModelScope.launch {
+            assignTabToOpenerGroup(tabId = newTab.tabId, openerTabId = openerTabId)
+        }
+        return newTab
+    }
+
+    private suspend fun assignTabToOpenerGroup(tabId: String, openerTabId: String) {
+        val openerGroupId = tabGroupRepository.observeTabGroupAssignments()
+            .first()
+            .find { it.tabId == openerTabId }
+            ?.groupId
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { TabGroupId(it) }
+        if (openerGroupId != null) {
+            tabGroupRepository.assignTabToGroup(tabId, openerGroupId)
+        }
     }
 
     private val externalTabPreviousTabs = mutableMapOf<String, String?>()
