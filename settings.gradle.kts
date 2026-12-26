@@ -24,6 +24,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "browser"
 include(":app")
+include(":baselineprofile")
 include(":browser-core")
 include(":browser-engine-gecko")
 include(":data")
