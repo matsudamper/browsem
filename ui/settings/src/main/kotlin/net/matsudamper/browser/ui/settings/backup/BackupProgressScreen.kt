@@ -1,5 +1,6 @@
 package net.matsudamper.browser.ui.settings.backup
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,6 +149,7 @@ private fun BackupProgressScreenWaitingPreview() {
             callbacks = object : BackupProgressUiState.Callbacks {
                 override fun onDismiss() = Unit
                 override fun onRestart() = Unit
+                override fun onFileSelected(uri: Uri?) = Unit
             },
         ),
     )
@@ -166,6 +168,7 @@ private fun BackupProgressScreenInProgressPreview() {
             callbacks = object : BackupProgressUiState.Callbacks {
                 override fun onDismiss() = Unit
                 override fun onRestart() = Unit
+                override fun onFileSelected(uri: Uri?) = Unit
             },
         ),
     )
@@ -181,6 +184,7 @@ private fun BackupProgressScreenCompletedPreview() {
             callbacks = object : BackupProgressUiState.Callbacks {
                 override fun onDismiss() = Unit
                 override fun onRestart() = Unit
+                override fun onFileSelected(uri: Uri?) = Unit
             },
         ),
     )
@@ -196,6 +200,7 @@ private fun BackupProgressScreenPendingRestartPreview() {
             callbacks = object : BackupProgressUiState.Callbacks {
                 override fun onDismiss() = Unit
                 override fun onRestart() = Unit
+                override fun onFileSelected(uri: Uri?) = Unit
             },
         ),
     )
@@ -214,6 +219,7 @@ private fun BackupProgressScreenErrorPreview() {
             callbacks = object : BackupProgressUiState.Callbacks {
                 override fun onDismiss() = Unit
                 override fun onRestart() = Unit
+                override fun onFileSelected(uri: Uri?) = Unit
             },
         ),
     )

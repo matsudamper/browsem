@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import net.matsudamper.browser.data.SitePermissionState
-import net.matsudamper.browser.data.SiteSettingsRepository
 
 /**
  * サイトごとの権限（マイク・自動再生）の確認ダイアログ状態。
@@ -15,7 +14,7 @@ import net.matsudamper.browser.data.SiteSettingsRepository
  */
 @Stable
 internal class SitePermissionDialogState(
-    private val siteSettingsRepository: SiteSettingsRepository,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
 ) {
     /**
      * @param onResult true=許可(永続化), false=ブロック(永続化), null=今回のみ拒否
@@ -83,8 +82,8 @@ internal class SitePermissionDialogState(
      */
     suspend fun resolveMicrophonePermission(host: String): Boolean {
         // 要求があったことを記録し、「サイトの設定」画面にマイクの項目を表示できるようにする
-        siteSettingsRepository.markMicrophonePermissionRequested(host)
-        when (siteSettingsRepository.getMicrophonePermission(host)) {
+        pageCallbacks.onMicrophonePermissionRequested(host)
+        when (pageCallbacks.findMicrophonePermission(host)) {
             SitePermissionState.SITE_PERMISSION_ALLOW -> return true
             SitePermissionState.SITE_PERMISSION_DENY -> return false
             else -> Unit
@@ -101,7 +100,7 @@ internal class SitePermissionDialogState(
         }
         val choice = result.await()
         if (choice != null) {
-            siteSettingsRepository.setMicrophonePermission(
+            pageCallbacks.onSaveMicrophonePermission(
                 host = host,
                 state = if (choice) {
                     SitePermissionState.SITE_PERMISSION_ALLOW
@@ -121,8 +120,8 @@ internal class SitePermissionDialogState(
      */
     suspend fun resolveAutoplayPermission(host: String): Boolean {
         // 要求があったことを記録し、「サイトの設定」画面に自動再生の項目を表示できるようにする
-        siteSettingsRepository.markAutoplayPermissionRequested(host)
-        when (siteSettingsRepository.getAutoplayPermission(host)) {
+        pageCallbacks.onAutoplayPermissionRequested(host)
+        when (pageCallbacks.findAutoplayPermission(host)) {
             SitePermissionState.SITE_PERMISSION_ALLOW -> return true
             SitePermissionState.SITE_PERMISSION_DENY -> return false
             else -> Unit
@@ -145,7 +144,7 @@ internal class SitePermissionDialogState(
             // 今回のみ許可・未選択は永続化せず ASK のままにして、次回も確認する
             AutoplayChoice.AllowOnce, null -> return choice == AutoplayChoice.AllowOnce
         }
-        siteSettingsRepository.setAutoplayPermission(host = host, state = persistedState)
+        pageCallbacks.onSaveAutoplayPermission(host = host, state = persistedState)
         return persistedState == SitePermissionState.SITE_PERMISSION_ALLOW
     }
 }

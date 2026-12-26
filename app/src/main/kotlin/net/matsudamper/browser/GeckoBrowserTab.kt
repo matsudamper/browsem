@@ -64,6 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -92,20 +96,9 @@ import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
 import net.matsudamper.browser.data.TranslationProvider
 import net.matsudamper.browser.data.WebAppId
-import net.matsudamper.browser.data.address.AddressRepository
-import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.download.DownloadMediaStoreMimeType
-import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
-import net.matsudamper.browser.feature.addressautofill.AddressAutofillDelegate
-import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
-import net.matsudamper.browser.feature.forminputautofill.FormInputAutofillCoordinator
-import net.matsudamper.browser.feature.media.GeckoMediaSessionDelegate
-import net.matsudamper.browser.feature.media.MediaWebExtension
-import net.matsudamper.browser.feature.mocklocation.MockLocationWebExtension
-import net.matsudamper.browser.feature.networklog.NetworkLogWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
+import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
 import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
-import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
 import net.matsudamper.browser.translate.TranslationPriorityLanguage
 import net.matsudamper.browser.ui.browser.BrowserScreenUiState
@@ -115,8 +108,8 @@ import net.matsudamper.browser.ui.common.defaultBrowserToolbarColor
 import net.matsudamper.browser.ui.common.findActivity
 import net.matsudamper.browser.ui.common.resolveBrowserToolbarColors
 import net.matsudamper.browser.ui.tabs.ProfileSwitcherUiState
+import net.matsudamper.browser.ui.tabs.TabsScreenOpeningPage
 import org.json.JSONObject
-import org.koin.compose.koinInject
 import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -126,7 +119,7 @@ import org.mozilla.geckoview.GeckoView
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun GeckoBrowserTab(
-    browserTab: BrowserTab,
+    uiState: GeckoBrowserTabUiState,
     homepageUrl: String,
     searchTemplate: String,
     translationProvider: TranslationProvider,
@@ -134,15 +127,12 @@ internal fun GeckoBrowserTab(
     geminiNanoSemanticSearchModelKey: String,
     semanticSearchProvider: SemanticSearchProvider,
     googleAiStudioApiKey: String,
-    themeColorExtension: ThemeColorWebExtension,
-    mediaWebExtension: MediaWebExtension,
-    browserSessionLifecycleController: BrowserSessionLifecycleController,
     tabCount: Int?,
     onInstallExtensionRequest: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSiteSettings: ((currentUrl: String) -> Unit)?,
     onOpenDownloads: (() -> Unit)?,
-    onOpenTabs: () -> Unit,
+    onOpenTabs: (TabsScreenOpeningPage?) -> Unit,
     onOpenNewSessionRequest: (String) -> GeckoSession?,
     onOpenNewTabRequest: (url: String, referrerUrl: String?) -> Unit,
     onReevaluateOpenerRetention: () -> Unit,
@@ -172,13 +162,10 @@ internal fun GeckoBrowserTab(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val findInPageWebExtension: FindInPageWebExtension = koinInject()
-    val addressRepository: AddressRepository = koinInject()
-    val webAppShortcutManager: WebAppShortcutManager = koinInject()
+    val browserTab = uiState.browserTab
+    val sessionCallbacks = uiState.sessionCallbacks
+    val pageCallbacks = uiState.pageCallbacks
     val webAppRegistrationScope = rememberCoroutineScope()
-    val formInputRepository: FormInputRepository = koinInject()
-    val addressAutofillCoordinator: AddressAutofillCoordinator = koinInject()
-    val formInputAutofillCoordinator: FormInputAutofillCoordinator = koinInject()
     var clipboardUrl by remember { mutableStateOf<String?>(null) }
     var showTabHistorySheet by remember { mutableStateOf(false) }
 
@@ -197,6 +184,7 @@ internal fun GeckoBrowserTab(
 
     val state = rememberBrowserTabScreenState(
         browserTab = browserTab,
+        pageCallbacks = pageCallbacks,
         homepageUrl = homepageUrl,
         searchTemplate = searchTemplate,
         isSinglePageMode = webAppMode || customTabMode,
@@ -279,8 +267,8 @@ internal fun GeckoBrowserTab(
     // attach した時点の firstCompositeCount。attach より前に旧 surface から遅れて届いた
     // フレームを新しい surface の描画と取り違えないよう、ここを基準に増加を見る。
     var compositeCountAtAttach by remember(session) { mutableIntStateOf(0) }
-    val addressAutofillDelegate = remember(session, addressAutofillCoordinator) {
-        AddressAutofillDelegate(coordinator = addressAutofillCoordinator)
+    val addressAutofillDelegate = remember(session, pageCallbacks) {
+        pageCallbacks.createAddressAutofillDelegate()
     }
     // observer は DisposableEffect のキーが変わらない限り再生成されない。色をキーにすると
     // テーマ変更のたびに effect が貼り直され、進行中の復元監視が世代ごと無効化されるため、
@@ -385,7 +373,7 @@ internal fun GeckoBrowserTab(
     // 前面表示中 (lifecycle >= STARTED) のみ実行する。バックグラウンド中に検知した場合は
     // ここでは何もせず、ON_START 側の safety-net (attachSessionAfterStableSize 内の
     // !session.isOpen チェック) で次回復帰時に復元させる。
-    LaunchedEffect(state, browserTab, browserSessionLifecycleController, lifecycleOwner) {
+    LaunchedEffect(state, browserTab, sessionCallbacks, lifecycleOwner) {
         snapshotFlow { state.sessionRecoveryRequestCount }
             .collectLatest { count ->
                 if (count == 0) return@collectLatest
@@ -397,7 +385,7 @@ internal fun GeckoBrowserTab(
                     return@collectLatest
                 }
                 withContext(Dispatchers.Main.immediate) {
-                    browserSessionLifecycleController.restoreSession(browserTab)
+                    sessionCallbacks.onRestoreSession()
                 }
             }
     }
@@ -436,20 +424,20 @@ internal fun GeckoBrowserTab(
                 "attachSessionAfterStableSize: session closed (crash/kill) → setSession 前に restoreSession で復元" +
                     " session=${session.logKey()}",
             )
-            browserSessionLifecycleController.restoreSession(browserTab)
+            sessionCallbacks.onRestoreSession()
         }
         gecko.setSession(session)
         addressAutofillDelegate.bind(session)
         if (session.isOpen) {
             browserTab.setSessionActive(true)
             // ポップアップを閉じて戻った直後は、拡張機能側のアクティブタブが閉じた子のまま残る
-            browserSessionLifecycleController.notifyExtensionsActiveTab(session)
+            sessionCallbacks.onNotifyExtensionsActiveTab()
             // 別画面へ渡した子が閉じていれば、ここで opener の保持を解く
             currentOnReevaluateOpenerRetention()
         }
         // 復旧で開き直した session は遅延初回ロードが未消費のまま残ることがある。
         // サイズは安定しているのでここで実行する (未設定なら何もしない)。
-        browserSessionLifecycleController.performInitialLoadIfPending(browserTab)
+        sessionCallbacks.onPerformInitialLoadIfPending()
         compositeCountAtAttach = state.firstCompositeCount
         surfaceResumeState = SurfaceResumeState.ACTIVE
     }
@@ -571,7 +559,7 @@ internal fun GeckoBrowserTab(
             gecko.releaseSession()
             // window.open の関係に参加している session は閉じない。開き直せなくなるか、
             // opener との結び付きが失われる。
-            if (browserSessionLifecycleController.canRecreateSession(browserTab)) {
+            if (sessionCallbacks.canRecreateSession()) {
                 runCatching { session.close() }
             }
             gecko.visibility = View.INVISIBLE
@@ -682,24 +670,12 @@ internal fun GeckoBrowserTab(
             "playback stopped while stopped: releaseSession + INVISIBLE" +
                 " state=$surfaceResumeState session=${session.logKey()}",
         )
-        browserSessionLifecycleController.pauseSession(browserTab)
+        sessionCallbacks.onPauseSession()
         addressAutofillDelegate.unbindBeforeViewRelease(session)
         target.releaseSession()
         currentOnReevaluateOpenerRetention()
         target.visibility = View.INVISIBLE
         surfaceResumeState = SurfaceResumeState.RELEASED
-    }
-
-    DisposableEffect(session, mediaWebExtension) {
-        val listener: (GeckoSession) -> Unit = { stoppedSession ->
-            if (stoppedSession === session) {
-                releaseSurfaceAfterBackgroundPlaybackStopped()
-            }
-        }
-        mediaWebExtension.addBackgroundPlaybackStoppedListener(listener)
-        onDispose {
-            mediaWebExtension.removeBackgroundPlaybackStoppedListener(listener)
-        }
     }
 
     DisposableEffect(lifecycleOwner, session) {
@@ -710,7 +686,7 @@ internal fun GeckoBrowserTab(
                 "lifecycle event=$event state=$surfaceResumeState gv=${gv != null}" +
                     " gv.size=${gv?.width ?: -1}x${gv?.height ?: -1}" +
                     " session=${session.logKey()} sessionOpen=${session.isOpen}" +
-                    " mediaKeep=${mediaWebExtension.shouldKeepSessionAttached(session)}",
+                    " mediaKeep=${pageCallbacks.shouldKeepSessionAttached()}",
             )
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -733,13 +709,13 @@ internal fun GeckoBrowserTab(
                     // ハング回避を優先する。
                     val target = geckoView
                     when {
-                        mediaWebExtension.shouldKeepSessionAttached(session) ||
+                        pageCallbacks.shouldKeepSessionAttached() ||
                             surfaceResumeState == SurfaceResumeState.RELEASED ||
                             surfaceResumeState == SurfaceResumeState.PAUSED_KEEP_SURFACE -> {
                             Log.d(
                                 TAG_SURFACE_RESUME,
                                 "ON_PAUSE skipped: state=$surfaceResumeState" +
-                                    " mediaKeep=${mediaWebExtension.shouldKeepSessionAttached(session)}",
+                                    " mediaKeep=${pageCallbacks.shouldKeepSessionAttached()}",
                             )
                         }
 
@@ -766,7 +742,7 @@ internal fun GeckoBrowserTab(
                                     " gv.size=${target.width}x${target.height}",
                             )
                             // surface と compositor が生きているうちに capture する。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             surfaceResumeState = SurfaceResumeState.PAUSED_KEEP_SURFACE
                         }
 
@@ -779,9 +755,9 @@ internal fun GeckoBrowserTab(
                             )
                             // window.open のポップアップを別画面へ渡した opener は止めない。
                             // 止めると決済ウィンドウなどが window.opener 越しに親へ戻れなくなる。
-                            browserSessionLifecycleController.pauseSession(browserTab)
+                            sessionCallbacks.onPauseSession()
                             // best-effort capture（非同期 GeckoResult、release 後に失敗する可能性あり）。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             // surface 再作成時の自動 compositor resume を防ぐため即 detach。
                             addressAutofillDelegate.unbindBeforeViewRelease(session)
                             target.releaseSession()
@@ -808,7 +784,7 @@ internal fun GeckoBrowserTab(
                     //       を検討する。
                     val target = geckoView ?: return@LifecycleEventObserver
                     when {
-                        mediaWebExtension.shouldKeepSessionAttached(session) -> {
+                        pageCallbacks.shouldKeepSessionAttached() -> {
                             state.captureTabPreview(target)
                         }
 
@@ -824,7 +800,7 @@ internal fun GeckoBrowserTab(
                             )
                             // 不可視になったので Mozilla の契約どおり deactivate してよい。
                             // ただし live popup の opener は JS を止めない。
-                            browserSessionLifecycleController.pauseSession(browserTab)
+                            sessionCallbacks.onPauseSession()
                             addressAutofillDelegate.unbindBeforeViewRelease(session)
                             target.releaseSession()
                             // View から外れると Gecko が opener を inactive にするため保持し直す。
@@ -891,183 +867,122 @@ internal fun GeckoBrowserTab(
         }
     }
 
-    DisposableEffect(session, state, themeColorExtension) {
-        themeColorExtension.registerSession(session) { color, reportedUrl ->
-            if (!isThemeColorForCurrentPage(state.currentPageUrl, reportedUrl)) {
-                return@registerSession
-            }
-            state.toolbarColor = color
-        }
-        onDispose {
-            themeColorExtension.unregisterSession(session)
-        }
-    }
+    DisposableEffect(session, state, pageCallbacks) {
+        pageCallbacks.onBindPageEvents(
+            object : GeckoBrowserTabUiState.PageEventListener {
+                override fun currentPageUrl(): String = state.currentPageUrl
 
-    DisposableEffect(session, mediaWebExtension) {
-        mediaWebExtension.registerSession(session, browserTab.tabId)
-        onDispose {
-            mediaWebExtension.unregisterSession(session)
-        }
-    }
-
-    val mockLocationWebExtension: MockLocationWebExtension = koinInject()
-    DisposableEffect(session, state, mockLocationWebExtension) {
-        // iframe からの位置情報要求をトップレベルサイトの設定で制御するため、現在ページ URL を渡す
-        mockLocationWebExtension.registerSession(session) { state.currentPageUrl }
-        onDispose {
-            mockLocationWebExtension.unregisterSession(session)
-        }
-    }
-
-    val viewportScaleWebExtension: ViewportScaleWebExtension = koinInject()
-    DisposableEffect(session, state, viewportScaleWebExtension) {
-        viewportScaleWebExtension.registerSession(session) { scale ->
-            state.visualViewportScale = scale
-        }
-        onDispose {
-            viewportScaleWebExtension.unregisterSession(session)
-        }
-    }
-
-    DisposableEffect(session, state, findInPageWebExtension) {
-        findInPageWebExtension.registerSession(session) { current, total, error ->
-            // 正規表現モードでないときに届いた遅延結果は無視する
-            if (!state.findInPage.isRegex) return@registerSession
-            state.findInPage.onRegexSearchResult(current = current, total = total, error = error)
-        }
-        onDispose {
-            findInPageWebExtension.unregisterSession(session)
-        }
-    }
-
-    // TwitterShareWebExtension のセッション登録。
-    // Twitter/X の共有リンク・ボタンのクリックを OS の共有シートに振り替える
-    val twitterShareWebExtension: TwitterShareWebExtension = koinInject()
-    DisposableEffect(session, state, twitterShareWebExtension) {
-        twitterShareWebExtension.registerSession(session) { data ->
-            state.shareText(data.toShareText())
-        }
-        onDispose {
-            twitterShareWebExtension.unregisterSession(session)
-        }
-    }
-
-    // Web Share API v2 (files) のワークアラウンド。Gecko 未対応時に拡張ポリフィルから共有シートを起動する
-    val webShareFilesWebExtension: WebShareFilesWebExtension = koinInject()
-    DisposableEffect(session, webShareFilesWebExtension) {
-        webShareFilesWebExtension.registerSession(session) { request, geckoResult ->
-            try {
-                // 応答が返らないまま残った要求で以降の共有を止めないよう、
-                // 進行中の要求は中断して新しい要求を受け付ける
-                webShareFilesState.finish(
-                    success = false,
-                    error = "新しい共有リクエストに置き換えられました",
-                )
-                val payloads = decodeWebShareFiles(request.files)
-                if (payloads == null) {
-                    geckoResult.complete(
-                        JSONObject()
-                            .put("success", false)
-                            .put("error", "共有データの準備に失敗しました")
-                            .put("errorName", "NotAllowedError"),
-                    )
-                    return@registerSession
+                override fun onThemeColorReported(color: Color?, reportedUrl: String) {
+                    if (!isThemeColorForCurrentPage(state.currentPageUrl, reportedUrl)) return
+                    state.toolbarColor = color
                 }
-                val prepared = prepareWebShareFilesIntent(
-                    context = context,
-                    requestId = request.requestId,
-                    title = request.title,
-                    text = request.text,
-                    url = request.url,
-                    files = payloads,
-                )
-                if (prepared == null || !canLaunchWebShareFilesIntent(context, prepared.intent)) {
-                    prepared?.cacheDir?.deleteRecursively()
-                    geckoResult.complete(
-                        JSONObject()
-                            .put("success", false)
-                            .put("error", "共有できるアプリがありません")
-                            .put("errorName", "NotAllowedError"),
-                    )
-                    return@registerSession
+
+                override fun onVisualViewportScaleChanged(scale: Float) {
+                    state.visualViewportScale = scale
                 }
-                webShareFilesState.pending = WebShareFilesState.Pending(
-                    requestId = request.requestId,
-                    geckoResult = geckoResult,
-                    cacheDir = prepared.cacheDir,
-                )
-                webShareFilesLauncher.launch(
-                    buildWebShareFilesChooserIntent(
-                        context = context,
-                        shareIntent = prepared.intent,
-                        requestId = request.requestId,
-                    ),
-                )
-            } catch (_: ActivityNotFoundException) {
-                geckoResult.complete(
-                    JSONObject()
-                        .put("success", false)
-                        .put("error", "共有できるアプリがありません")
-                        .put("errorName", "NotAllowedError"),
-                )
-            } catch (_: IllegalArgumentException) {
-                geckoResult.complete(
-                    JSONObject()
-                        .put("success", false)
-                        .put("error", "共有データの準備に失敗しました")
-                        .put("errorName", "NotAllowedError"),
-                )
-            }
-        }
+
+                override fun onRegexFindResult(current: Int, total: Int, error: String?) {
+                    // 正規表現モードでないときに届いた遅延結果は無視する
+                    if (!state.findInPage.isRegex) return
+                    state.findInPage.onRegexSearchResult(current = current, total = total, error = error)
+                }
+
+                // Twitter/X の共有リンク・ボタンのクリックを OS の共有シートに振り替える
+                override fun onTwitterShareRequested(data: TwitterShareWebExtension.TwitterShareData) {
+                    state.shareText(data.toShareText())
+                }
+
+                // Web Share API v2 (files) のワークアラウンド。Gecko 未対応時に拡張ポリフィルから共有シートを起動する
+                override fun onWebShareFilesRequested(
+                    request: WebShareFilesWebExtension.WebShareFilesRequest,
+                    geckoResult: GeckoResult<Any>,
+                ) {
+                    try {
+                        // 応答が返らないまま残った要求で以降の共有を止めないよう、
+                        // 進行中の要求は中断して新しい要求を受け付ける
+                        webShareFilesState.finish(
+                            success = false,
+                            error = "新しい共有リクエストに置き換えられました",
+                        )
+                        val payloads = decodeWebShareFiles(request.files)
+                        if (payloads == null) {
+                            geckoResult.complete(
+                                JSONObject()
+                                    .put("success", false)
+                                    .put("error", "共有データの準備に失敗しました")
+                                    .put("errorName", "NotAllowedError"),
+                            )
+                            return
+                        }
+                        val prepared = prepareWebShareFilesIntent(
+                            context = context,
+                            requestId = request.requestId,
+                            title = request.title,
+                            text = request.text,
+                            url = request.url,
+                            files = payloads,
+                        )
+                        if (prepared == null || !canLaunchWebShareFilesIntent(context, prepared.intent)) {
+                            prepared?.cacheDir?.deleteRecursively()
+                            geckoResult.complete(
+                                JSONObject()
+                                    .put("success", false)
+                                    .put("error", "共有できるアプリがありません")
+                                    .put("errorName", "NotAllowedError"),
+                            )
+                            return
+                        }
+                        webShareFilesState.pending = WebShareFilesState.Pending(
+                            requestId = request.requestId,
+                            geckoResult = geckoResult,
+                            cacheDir = prepared.cacheDir,
+                        )
+                        webShareFilesLauncher.launch(
+                            buildWebShareFilesChooserIntent(
+                                context = context,
+                                shareIntent = prepared.intent,
+                                requestId = request.requestId,
+                            ),
+                        )
+                    } catch (_: ActivityNotFoundException) {
+                        geckoResult.complete(
+                            JSONObject()
+                                .put("success", false)
+                                .put("error", "共有できるアプリがありません")
+                                .put("errorName", "NotAllowedError"),
+                        )
+                    } catch (_: IllegalArgumentException) {
+                        geckoResult.complete(
+                            JSONObject()
+                                .put("success", false)
+                                .put("error", "共有データの準備に失敗しました")
+                                .put("errorName", "NotAllowedError"),
+                        )
+                    }
+                }
+
+                override fun onExtensionActionPopupChanged(popup: WebExtensionActionController.PopupRequest?) {
+                    state.extensionActionPopup = popup
+                }
+
+                override fun onDevToolsFocusedInputChanged(
+                    focusedInput: DevToolsWebExtension.FocusedInputInfo?,
+                ) {
+                    state.devToolsFocusedInput = focusedInput
+                }
+
+                override fun onBackgroundPlaybackStopped() {
+                    releaseSurfaceAfterBackgroundPlaybackStopped()
+                }
+            },
+        )
         onDispose {
-            webShareFilesWebExtension.unregisterSession(session)
+            pageCallbacks.onUnbindPageEvents()
             webShareFilesState.cleanupOnDispose()
         }
     }
 
-    // 拡張機能のツールバーアクション (browserAction/pageAction) のセッション登録。
-    // これを設定しないと拡張機能がタブごとに出すアイコン・ポップアップを受け取れない
-    val webExtensionActionController: WebExtensionActionController = koinInject()
-    DisposableEffect(session, state, webExtensionActionController) {
-        webExtensionActionController.registerSession(session) { popup ->
-            state.extensionActionPopup = popup
-        }
-        onDispose {
-            webExtensionActionController.unregisterSession(session)
-        }
-    }
-
-    DisposableEffect(session, state) {
-        val devToolsWebExtension = state.devToolsWebExtension
-        devToolsWebExtension.registerSession(session) { focusedInput ->
-            state.devToolsFocusedInput = focusedInput
-        }
-        onDispose {
-            devToolsWebExtension.unregisterSession(session)
-        }
-    }
-
-    // NetworkLogWebExtension のセッション登録。
-    // 通信ログ自体はバックグラウンドスクリプトが常時収集しており、
-    // ここではセッションと webRequest の tabId を対応付けるために登録する
-    val networkLogWebExtension: NetworkLogWebExtension = koinInject()
-    DisposableEffect(session, networkLogWebExtension) {
-        networkLogWebExtension.registerSession(session)
-        onDispose {
-            networkLogWebExtension.unregisterSession(session)
-        }
-    }
-
-    DisposableEffect(
-        session,
-        state,
-        browserTab,
-        mediaWebExtension,
-        addressRepository,
-        formInputRepository,
-        addressAutofillCoordinator,
-        formInputAutofillCoordinator,
-    ) {
+    DisposableEffect(session, state, browserTab, pageCallbacks) {
         browserTab.attachSessionCallbacks(
             callbacks = state,
             onOpenNewSessionRequest = { uri ->
@@ -1080,32 +995,22 @@ internal fun GeckoBrowserTab(
             onCloseRequest = { currentOnCloseTab?.invoke() },
         )
         val promptDelegate = dialogState.createPromptDelegate()
-        val mediaSessionDelegate = GeckoMediaSessionDelegate(mediaWebExtension)
+        val mediaSessionDelegate = pageCallbacks.createMediaSessionDelegate()
         session.promptDelegate = promptDelegate
         addressAutofillDelegate.bind(session)
-        addressAutofillCoordinator.attach(
-            session = session,
-            host = dialogState,
-            addressRepository = addressRepository,
-        )
-        formInputAutofillCoordinator.attach(
-            session = session,
-            host = dialogState,
-            formInputRepository = formInputRepository,
-        )
+        pageCallbacks.onAttachAutofill(dialogState)
         // MediaSession の初回イベントを取りこぼさないよう、ページ読み込み前に delegate を設定する。
         session.mediaSessionDelegate = mediaSessionDelegate
 
-        browserSessionLifecycleController.restoreSession(browserTab)
+        sessionCallbacks.onRestoreSession()
 
         onDispose {
-            addressAutofillCoordinator.detach(session)
-            formInputAutofillCoordinator.detach(session)
+            pageCallbacks.onDetachAutofill()
             browserTab.detachSessionCallbacks()
             session.promptDelegate = null
             addressAutofillDelegate.restoreWrapped(session)
             if (session.mediaSessionDelegate === mediaSessionDelegate &&
-                !mediaWebExtension.shouldKeepSessionAttached(session)
+                !pageCallbacks.shouldKeepSessionAttached()
             ) {
                 session.mediaSessionDelegate = null
             }
@@ -1120,14 +1025,11 @@ internal fun GeckoBrowserTab(
     // ペインを切り替えても ON_RESUME は再通知されない。ウィンドウフォーカスで前面の
     // 画面を判断し、セッションを伴わない住所取得の宛先にする。
     val windowFocusOwnerView = LocalView.current
-    DisposableEffect(windowFocusOwnerView, session, addressAutofillCoordinator) {
+    DisposableEffect(windowFocusOwnerView, session, pageCallbacks) {
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
-            addressAutofillCoordinator.onWindowFocusChanged(session, hasFocus)
+            pageCallbacks.onWindowFocusChanged(hasFocus)
         }
-        addressAutofillCoordinator.onWindowFocusChanged(
-            session,
-            windowFocusOwnerView.hasWindowFocus(),
-        )
+        pageCallbacks.onWindowFocusChanged(windowFocusOwnerView.hasWindowFocus())
         windowFocusOwnerView.viewTreeObserver.addOnWindowFocusChangeListener(listener)
         onDispose {
             windowFocusOwnerView.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
@@ -1140,13 +1042,13 @@ internal fun GeckoBrowserTab(
     // geckoView は AndroidView factory で後から確定するので key にして再起動させる。
     LaunchedEffect(session, browserTab, geckoView) {
         val gv = geckoView ?: return@LaunchedEffect
-        if (!browserSessionLifecycleController.hasPendingInitialLoad(browserTab)) {
+        if (!sessionCallbacks.hasPendingInitialLoad()) {
             return@LaunchedEffect
         }
         val startTimeMs = SystemClock.elapsedRealtime()
         fun scheduleInitialLoad() {
             gv.postOnAnimation {
-                if (!browserSessionLifecycleController.hasPendingInitialLoad(browserTab)) {
+                if (!sessionCallbacks.hasPendingInitialLoad()) {
                     return@postOnAnimation
                 }
                 val elapsed = SystemClock.elapsedRealtime() - startTimeMs
@@ -1156,13 +1058,13 @@ internal fun GeckoBrowserTab(
                     scheduleInitialLoad()
                     return@postOnAnimation
                 }
-                browserSessionLifecycleController.performInitialLoadIfPending(browserTab)
+                sessionCallbacks.onPerformInitialLoadIfPending()
             }
         }
         scheduleInitialLoad()
     }
 
-    DisposableEffect(session, enableTabUi, searchTemplate, formInputAutofillCoordinator) {
+    DisposableEffect(session, enableTabUi, searchTemplate, pageCallbacks) {
         val activity = context.findActivity()
         if (activity == null) {
             return@DisposableEffect onDispose {}
@@ -1199,7 +1101,7 @@ internal fun GeckoBrowserTab(
             override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
                 when (item.itemId) {
                     MENU_ID_SAVE_FORM_INPUT -> {
-                        formInputAutofillCoordinator.requestSaveFocusedField(session)
+                        pageCallbacks.onRequestSaveFocusedFormField()
                         mode.finish()
                         return true
                     }
@@ -1484,10 +1386,21 @@ internal fun GeckoBrowserTab(
                     onOpenTabs = {
                         if (enableTabUi) {
                             val gv = geckoView
-                            if (gv != null) {
-                                runCatching { state.flushAndCaptureForTabSwitch(gv) }
+                            val openingPage = if (gv != null) {
+                                val pageImage = CompletableDeferred<ImageBitmap?>()
+                                runCatching {
+                                    state.flushAndCaptureForTabSwitch(gv) { bitmap ->
+                                        pageImage.complete(bitmap?.asImageBitmap())
+                                    }
+                                }.onFailure { pageImage.complete(null) }
+                                TabsScreenOpeningPage(
+                                    boundsInWindow = gv.boundsInWindow(),
+                                    image = pageImage,
+                                )
+                            } else {
+                                null
                             }
-                            onOpenTabs()
+                            onOpenTabs(openingPage)
                         }
                     },
                     isPcMode = state.isPcMode,
@@ -1526,7 +1439,7 @@ internal fun GeckoBrowserTab(
                         // タブ切替スワイプになる可能性があるため、現在のタブのプレビューを事前にキャプチャする
                         val gv = geckoView
                         if (gv != null) {
-                            runCatching { state.flushAndCaptureForTabSwitch(gv) }
+                            runCatching { state.flushAndCaptureForTabSwitch(gv, onCaptured = null) }
                         }
                         onToolbarDragEnd()
                     },
@@ -1664,7 +1577,7 @@ internal fun GeckoBrowserTab(
 
     AddToHomeScreenDialogHost(
         controller = state.addToHomeScreenDialogController,
-        webAppShortcutManager = webAppShortcutManager,
+        onPinWebAppToHome = pageCallbacks::onPinWebAppToHome,
         pinWebAppScope = webAppRegistrationScope,
         onRegisterWebApp = onRegisterWebApp,
     )
@@ -1689,7 +1602,7 @@ internal fun GeckoBrowserTab(
     if (state.showNetworkLog) {
         NetworkLogDialog(
             uiState = rememberNetworkLogUiState(
-                session = session,
+                pageCallbacks = pageCallbacks,
                 onDismiss = state::closeNetworkLog,
             ),
         )
@@ -1698,7 +1611,7 @@ internal fun GeckoBrowserTab(
     if (state.showDevToolsConsole) {
         DevToolsConsoleDialog(
             uiState = rememberDevToolsConsoleUiState(
-                session = session,
+                pageCallbacks = pageCallbacks,
                 onDismiss = state::closeDevToolsConsole,
             ),
         )
@@ -1965,4 +1878,12 @@ internal fun FilePromptLaunchEffect(dialogState: PromptDialogState) {
             singleFileLauncher.launch(mimeTypes)
         }
     }
+}
+
+private fun View.boundsInWindow(): Rect {
+    val location = IntArray(2)
+    getLocationInWindow(location)
+    val left = location[0].toFloat()
+    val top = location[1].toFloat()
+    return Rect(left = left, top = top, right = left + width, bottom = top + height)
 }
