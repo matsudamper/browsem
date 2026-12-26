@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -176,6 +177,9 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
 
     var transitionImage: TabsPageSnapshot? by mutableStateOf(null)
         private set
+
+    /** タブ一覧が見えていない、または画像に覆われている間は、見えていないカードを操作させない */
+    val blocksInput: Boolean by derivedStateOf { contentAlpha.value < 1f || transitionImage != null }
 
     suspend fun playOpening(openingPage: TabsScreenOpeningPage, cardBoundsInWindow: () -> Rect?) {
         val image = withTimeoutOrNull(PAGE_IMAGE_WAIT_MILLIS.toLong()) { openingPage.image.await() }
