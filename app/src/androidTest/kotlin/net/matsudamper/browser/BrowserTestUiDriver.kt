@@ -15,7 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import net.matsudamper.browser.ui.tabs.TabsScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openUrlViaViewIntent(url: String) {
     val uri = Uri.parse(url)
