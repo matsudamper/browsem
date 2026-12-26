@@ -154,6 +154,7 @@ internal object PreviewTabCardPreviewRegistry : TabCardPreviewRegistry, TabCardP
 
 private const val PAGE_IMAGE_WAIT_MILLIS: Int = 200
 private const val CONTENT_FADE_MILLIS: Int = 100
+private const val CARD_POSITION_WAIT_MILLIS: Int = 1500
 private const val PAGE_RESIZE_MILLIS: Int = 300
 private const val MIN_PAGE_RESIZE_MILLIS: Int = 150
 private const val SMOOTH_FRAME_MILLIS: Long = 32
@@ -171,25 +172,32 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
     /** 0 でページの大きさ、1 でカードのプレビューの大きさ */
     val cardFraction = Animatable(0f)
 
+    val imageAlpha = Animatable(1f)
+
     var transitionImage: TabsPageSnapshot? by mutableStateOf(null)
         private set
 
     suspend fun playOpening(openingPage: TabsScreenOpeningPage, cardBoundsInWindow: () -> Rect?) {
-        val image = withTimeoutOrNull(PAGE_IMAGE_WAIT_MILLIS.toLong()) {
-            val image = openingPage.image.await()
-            if (image != null) {
-                snapshotFlow(cardBoundsInWindow).filterNotNull().first()
-            }
-            image
-        }
+        val image = withTimeoutOrNull(PAGE_IMAGE_WAIT_MILLIS.toLong()) { openingPage.image.await() }
         if (image != null) {
             cardFraction.snapTo(0f)
+            imageAlpha.snapTo(1f)
             transitionImage = TabsPageSnapshot(image = image, pageBoundsInWindow = openingPage.boundsInWindow)
         }
         coroutineScope {
             launch { contentAlpha.animateTo(1f, tween(CONTENT_FADE_MILLIS)) }
             if (image != null) {
-                launch { cardFraction.animateTo(1f, awaitSmoothResizeSpec()) }
+                launch {
+                    // 起動直後などタブ一覧の読み込みに時間がかかる間は、ページの画像を全画面のまま見せて待つ
+                    val cardPositioned = withTimeoutOrNull(CARD_POSITION_WAIT_MILLIS.toLong()) {
+                        snapshotFlow(cardBoundsInWindow).filterNotNull().first()
+                    } != null
+                    if (cardPositioned) {
+                        cardFraction.animateTo(1f, awaitSmoothResizeSpec())
+                    } else {
+                        imageAlpha.animateTo(0f, tween(CONTENT_FADE_MILLIS))
+                    }
+                }
             }
         }
         transitionImage = null
@@ -201,6 +209,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
             transitionImage = null
         } else {
             cardFraction.snapTo(1f)
+            imageAlpha.snapTo(1f)
             transitionImage = expandingPage
             cardFraction.animateTo(0f, awaitSmoothResizeSpec())
         }
@@ -241,6 +250,7 @@ internal fun TabsPageTransitionImage(
     transitionImage: TabsPageSnapshot,
     cardBoundsInWindow: () -> Rect?,
     cardFraction: () -> Float,
+    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     Image(
@@ -270,6 +280,7 @@ internal fun TabsPageTransitionImage(
                 }
             }
             .graphicsLayer {
+                this.alpha = alpha()
                 clip = true
                 shape = RoundedCornerShape(lerp(0.dp, TabsLayoutDefaults.previewCornerRadius, cardFraction()))
             },
@@ -306,6 +317,7 @@ private fun PreviewTabsPageTransitionImage() {
             transitionImage = TabsPageSnapshot(image = image, pageBoundsInWindow = pageBounds),
             cardBoundsInWindow = { cardPreviewBounds },
             cardFraction = { 0.5f },
+            alpha = { 1f },
             modifier = Modifier.fillMaxSize(),
         )
     }

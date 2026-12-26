@@ -233,6 +233,7 @@ fun TabsScreen(
                 transitionImage = transitionImage,
                 cardBoundsInWindow = transitionCardBoundsInWindow,
                 cardFraction = { pageTransition.cardFraction.value },
+                alpha = { pageTransition.imageAlpha.value },
                 modifier = Modifier.fillMaxSize(),
             )
         }
