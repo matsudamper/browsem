@@ -66,8 +66,6 @@ internal data class BrowserAppUiState(
     val tabsProfileSwitcher: ProfileSwitcherUiState,
     /** タブ ID をキーにした、開いているタブの表示状態 */
     val tabs: Map<String, GeckoBrowserTabUiState>,
-    val selectedTabId: String?,
-    val tabsRestored: Boolean,
     val extensionInstall: ExtensionInstallUiState,
     val callbacks: Callbacks,
 ) {
@@ -80,6 +78,18 @@ internal data class BrowserAppUiState(
 
     @Stable
     interface Callbacks {
+        /**
+         * タブが開いているかを今の時点で問い合わせる。
+         * [tabs] は反映が遅れるため、作成直後のタブの有無を判定するときはこちらを使う。
+         */
+        fun isTabOpen(tabId: String): Boolean
+
+        /**
+         * 選択中のタブを今の時点で問い合わせる。タブの復元が終わるまでは null を返す。
+         * 画面へ戻った直後に選択を合わせ直すとき、反映の遅れた値で直前の選択を巻き戻さないために使う。
+         */
+        fun findRestoredSelectedTabId(): String?
+
         fun onInstallExtensionFromPage(pageUrl: String)
 
         fun onResolveExtensionInstallPrompt(allow: Boolean)
@@ -163,8 +173,6 @@ private data class ViewModelState(
     val profiles: List<ProfileData> = listOf(),
     val profileTabCounts: Map<ProfileId, Int> = mapOf(),
     val browserTabs: List<BrowserTab> = listOf(),
-    val selectedTabId: String? = null,
-    val tabsRestored: Boolean = false,
     val extensionInstall: BrowserAppUiState.ExtensionInstallUiState = BrowserAppUiState.ExtensionInstallUiState(
         installPrompt = null,
         permissionPrompt = null,
@@ -322,6 +330,15 @@ internal class BrowserViewModel(
             return browserTabController.findTab(tabId)?.securityInfo
         }
 
+        override fun isTabOpen(tabId: String): Boolean {
+            return browserTabController.findTab(tabId) != null
+        }
+
+        override fun findRestoredSelectedTabId(): String? {
+            if (!setupComplete.isCompleted) return null
+            return browserTabController.selectedTabId
+        }
+
         override fun onInstallExtensionFromPage(pageUrl: String) {
             extensionRuntime.installer.installFromCurrentPage(pageUrl)
         }
@@ -431,13 +448,8 @@ internal class BrowserViewModel(
             }
         }
         viewModelScope.launch {
-            browserTabController.tabStoreState.collect { tabStoreState ->
-                viewModelStateFlow.update {
-                    it.copy(
-                        browserTabs = browserTabController.tabs.toList(),
-                        selectedTabId = tabStoreState.selectedTabId,
-                    )
-                }
+            browserTabController.tabStoreState.collect {
+                viewModelStateFlow.update { it.copy(browserTabs = browserTabController.tabs.toList()) }
             }
         }
         viewModelScope.launch {
@@ -502,7 +514,6 @@ internal class BrowserViewModel(
             tabGroupRepository.createDefaultGroupIfEmpty(
                 browserTabController.tabs.map { it.tabId },
             )
-            viewModelStateFlow.update { it.copy(tabsRestored = true) }
             eventHandler.trySend { it.onTabsRestored(tabId) }
         }
     }
@@ -569,8 +580,6 @@ internal class BrowserViewModel(
                 onDelete = ::deleteProfileKeepingTabsScreen,
             ),
             tabs = tabUiStateOwner.resolve(browserTabs),
-            selectedTabId = selectedTabId,
-            tabsRestored = tabsRestored,
             extensionInstall = extensionInstall,
             callbacks = uiCallbacks,
         )
@@ -1040,8 +1049,6 @@ private fun BrowserLogicSettings.toBrowserAppUiState(
     profileSwitcher: ProfileSwitcherUiState,
     tabsProfileSwitcher: ProfileSwitcherUiState,
     tabs: Map<String, GeckoBrowserTabUiState>,
-    selectedTabId: String?,
-    tabsRestored: Boolean,
     extensionInstall: BrowserAppUiState.ExtensionInstallUiState,
     callbacks: BrowserAppUiState.Callbacks,
 ): BrowserAppUiState = BrowserAppUiState(
@@ -1056,8 +1063,6 @@ private fun BrowserLogicSettings.toBrowserAppUiState(
     profileSwitcher = profileSwitcher,
     tabsProfileSwitcher = tabsProfileSwitcher,
     tabs = tabs,
-    selectedTabId = selectedTabId,
-    tabsRestored = tabsRestored,
     extensionInstall = extensionInstall,
     callbacks = callbacks,
 )

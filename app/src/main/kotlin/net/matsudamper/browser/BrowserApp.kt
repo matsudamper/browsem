@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -363,7 +362,6 @@ private fun MainBrowserContent(
 ) {
     val profileSwitcher = uiState.profileSwitcher
     val callbacks = uiState.callbacks
-    val currentUiState by rememberUpdatedState(uiState)
 
     val innerBackStack = rememberNavBackStack(BrowserNavDestination.Setup)
     val navController = remember(innerBackStack) { NavController(backStack = innerBackStack) }
@@ -386,8 +384,9 @@ private fun MainBrowserContent(
     LaunchedEffect(eventHandler) {
         // 構成変更後は onTabsRestored が既に消費済み。NavBackStack が Setup に戻ったり
         // 別タブに復元されたりしても、ViewModel 上の選択タブへ戻す。
-        if (currentUiState.tabsRestored) {
-            currentUiState.selectedTabId?.let { navController.syncToSelectedTab(it) }
+        val restoredSelectedTabId = callbacks.findRestoredSelectedTabId()
+        if (restoredSelectedTabId != null) {
+            navController.syncToSelectedTab(restoredSelectedTabId)
         }
         eventHandler.receiveAsFlow().collect { event ->
             event(object : BrowserViewModel.Event {
@@ -399,7 +398,7 @@ private fun MainBrowserContent(
 
                         else -> {
                             val currentBrowserTab = innerBackStack.filterIsInstance<BrowserNavDestination.Browser>().lastOrNull()
-                            if (currentBrowserTab == null || currentBrowserTab.tabId !in currentUiState.tabs) {
+                            if (currentBrowserTab == null || !callbacks.isTabOpen(currentBrowserTab.tabId)) {
                                 selectTab(tabId, null)
                             }
                         }
