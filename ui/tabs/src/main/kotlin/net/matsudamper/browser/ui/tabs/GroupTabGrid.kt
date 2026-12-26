@@ -60,6 +60,7 @@ internal fun GroupTabGrid(
     onTabDragStateChanged: (isDragging: Boolean, centerInRoot: Offset) -> Unit,
     onTabDropped: (TabsScreenTabData) -> Unit,
     onTabLongPressWithoutDrag: (TabsScreenTabData) -> Unit,
+    onSelectedTabPreviewPositioned: (boundsInWindow: Rect) -> Unit,
     floatingActionButtonBoundsInRoot: Rect?,
     topOverlayHeight: Dp,
     modifier: Modifier = Modifier,
@@ -187,6 +188,7 @@ internal fun GroupTabGrid(
                     selected = selected,
                     selectEnabled = !dragDropState.isDragging,
                     bitmapCache = bitmapCache,
+                    onPreviewPositioned = if (selected) onSelectedTabPreviewPositioned else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(TabsLayoutDefaults.cardAspectRatio)
@@ -213,6 +215,7 @@ internal fun GroupTabGrid(
                         selected = overlayTab.id == selectedTabId,
                         selectEnabled = false,
                         bitmapCache = bitmapCache,
+                        onPreviewPositioned = null,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

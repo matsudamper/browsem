@@ -859,10 +859,10 @@ internal class BrowserTabScreenState(
         dismissContextMenu()
     }
 
-    fun captureTabPreview(geckoView: GeckoView, onCaptured: (() -> Unit)? = null) {
+    fun captureTabPreview(geckoView: GeckoView, onCaptured: ((Bitmap?) -> Unit)? = null) {
         if (!shouldCaptureTabPreview(previewCaptureReady)) {
             Log.d(TAG, "captureTabPreview skipped: previewCaptureReady=false (tabId=${browserTab.tabId} url=$currentPageUrl)")
-            onCaptured?.invoke()
+            onCaptured?.invoke(null)
             return
         }
         Log.d(TAG, "captureTabPreview start (tabId=${browserTab.tabId} url=$currentPageUrl)")
@@ -870,11 +870,11 @@ internal class BrowserTabScreenState(
             { bitmap ->
                 val previewBitmap = bitmap ?: run {
                     Log.w(TAG, "capturePixels returned null bitmap (tabId=${browserTab.tabId})")
-                    onCaptured?.invoke()
+                    onCaptured?.invoke(null)
                     return@accept
                 }
                 // ビットマップ取得済みのため、セッションリリースはこの後でも問題ない
-                onCaptured?.invoke()
+                onCaptured?.invoke(previewBitmap)
                 // coroutineScope はタブ切替ナビゲーション直後に Composable が composition から
                 // 外れるとキャンセルされる。compress〜保存は独立したスコープで完走させる。
                 val tabIdForLog = browserTab.tabId
@@ -918,14 +918,14 @@ internal class BrowserTabScreenState(
             },
             { error ->
                 Log.w(TAG, "capturePixels error (tabId=${browserTab.tabId})", error)
-                onCaptured?.invoke()
+                onCaptured?.invoke(null)
             },
         )
     }
 
-    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView) {
+    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView, onCaptured: ((Bitmap?) -> Unit)?) {
         session.flushSessionState()
-        captureTabPreview(geckoViewRef)
+        captureTabPreview(geckoViewRef, onCaptured)
     }
 
     override fun onCanGoBackChanged(value: Boolean) {

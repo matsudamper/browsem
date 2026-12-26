@@ -15,11 +15,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +94,8 @@ import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.browser.BrowserScreen
 import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.tabs.TabsScreen
+import net.matsudamper.browser.ui.tabs.TabsScreenOpeningDefaults
+import net.matsudamper.browser.ui.tabs.TabsScreenOpeningPage
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -482,6 +483,7 @@ private fun MainBrowserContent(
     }
 
     val scope = rememberCoroutineScope()
+    var tabsOpeningPage: TabsScreenOpeningPage? by remember { mutableStateOf(null) }
 
     suspend fun assignTabToOpenerGroup(tabId: String, openerTabId: String) {
         val openerGroupId = tabGroupRepository.observeTabGroupAssignments()
@@ -572,10 +574,9 @@ private fun MainBrowserContent(
 
             if (target.contentKey is BrowserNavDestination.Tabs && initial.contentKey is BrowserNavDestination.Browser) {
                 return@NavDisplay ContentTransform(
-                    initialContentExit = ExitTransition.None,
-                    targetContentEnter = slideIn {
-                        IntOffset(x = 0, y = -it.height / 2)
-                    },
+                    // タブ一覧は縮小させるページ画像が届くまで透明なため、その間は下のページを見せ続ける
+                    initialContentExit = fadeOut(snap(delayMillis = TabsScreenOpeningDefaults.PAGE_HOLD_MILLIS)),
+                    targetContentEnter = EnterTransition.None,
                 )
             }
 
@@ -720,7 +721,10 @@ private fun MainBrowserContent(
                                     onOpenSiteSettings = { currentUrl ->
                                         outerNavActions.openSiteSettings(currentUrl, key.tabId)
                                     },
-                                    onOpenTabs = { innerBackStack.add(BrowserNavDestination.Tabs) },
+                                    onOpenTabs = { openingPage ->
+                                        tabsOpeningPage = openingPage
+                                        innerBackStack.add(BrowserNavDestination.Tabs)
+                                    },
                                     profileSwitcher = profileSwitcher,
                                     onMoveTabToProfile = { tabId, url, profileId ->
                                         uiState.callbacks.onMoveTabToProfile(tabId, url, profileId)
@@ -793,7 +797,10 @@ private fun MainBrowserContent(
                     }
                     val tabsUiState by tabsViewModel.uiState.collectAsState()
                     DisposableEffect(Unit) {
-                        onDispose { navController.disposeTabs() }
+                        onDispose {
+                            navController.disposeTabs()
+                            tabsOpeningPage = null
+                        }
                     }
                     LaunchedEffect(tabsViewModel) {
                         tabsViewModel.eventHandler.receiveAsFlow().collect {
@@ -845,9 +852,9 @@ private fun MainBrowserContent(
                     TabsScreen(
                         uiState = tabsUiState,
                         profileSwitcher = uiState.tabsProfileSwitcher,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surface),
+                        openingPage = tabsOpeningPage,
+                        onOpeningPageConsumed = { tabsOpeningPage = null },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 

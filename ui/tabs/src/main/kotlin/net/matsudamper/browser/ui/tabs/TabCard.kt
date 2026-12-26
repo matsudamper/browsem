@@ -33,8 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,6 +55,7 @@ private fun PreviewTabCardShortTitle() {
         tab = previewTabData(id = "1", title = "Google"),
         selected = false,
         bitmapCache = LruCache(1),
+        onPreviewPositioned = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -68,6 +72,7 @@ private fun PreviewTabCardLongTitle() {
         ),
         selected = false,
         bitmapCache = LruCache(1),
+        onPreviewPositioned = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -84,6 +89,7 @@ private fun PreviewTabCardVeryLongTitle() {
         ),
         selected = false,
         bitmapCache = LruCache(1),
+        onPreviewPositioned = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -95,6 +101,7 @@ internal fun TabCard(
     tab: TabsScreenTabData,
     selected: Boolean,
     bitmapCache: LruCache<TabPreviewImage, Bitmap>,
+    onPreviewPositioned: ((boundsInWindow: Rect) -> Unit)?,
     modifier: Modifier = Modifier,
     selectEnabled: Boolean = true,
 ) {
@@ -170,7 +177,14 @@ internal fun TabCard(
                     .weight(1f)
                     .padding(horizontal = 4.dp)
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .then(
+                        if (onPreviewPositioned != null) {
+                            Modifier.onGloballyPositioned { onPreviewPositioned(it.boundsInWindow()) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(RoundedCornerShape(TabsLayoutDefaults.previewCornerRadius)),
                 contentAlignment = Alignment.Center,
             ) {
                 val image = tab.previewImage
