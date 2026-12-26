@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toOffset
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 
 /**
  * グループ内のタブグリッド。

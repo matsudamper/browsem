@@ -24,6 +24,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "browser"
 include(":app")
+include(":baselineprofile")
 include(":browser-core")
 include(":browser-engine-gecko")
 include(":data")
@@ -48,6 +49,7 @@ include(":resources")
 include(":ui:common")
 include(":ui:browser")
 include(":ui:tabs")
+include(":ui:test-tags")
 include(":ui:settings")
 include(":ui:history")
 include(":ui:extensions")
