@@ -173,7 +173,12 @@ class MainActivity : ComponentActivity() {
                 dispatchOpenDownloadsIntent(intent)
             }
         }
-        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS) {
+        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS &&
+            LaunchIntentDeepLinkPolicy.shouldDispatch(
+                isActivityRecreated = savedInstanceState != null,
+                intentFlags = intent.flags,
+            )
+        ) {
             dispatchDeepLinkIntent(intent)
         }
 
@@ -370,9 +375,8 @@ class MainActivity : ComponentActivity() {
         dispatchDeepLinkIntent(intent)
     }
 
-    /** VIEW Intent の URL を新規タブ要求として流す。重複判定は [DeepLinkIntentConsumption] に従う */
+    /** VIEW Intent の URL を新規タブ要求として流す */
     private fun dispatchDeepLinkIntent(intent: Intent) {
-        if (DeepLinkIntentConsumption.isConsumed(intent)) return
         val url = ExternalInitialUrlPolicy.sanitize(intent.dataString) ?: return
         val handoff = consumeCustomTabHandoff(intent)
         releaseClosedHandoffSession(handoff)
@@ -386,9 +390,7 @@ class MainActivity : ComponentActivity() {
         )
         if (result.isFailure) {
             Log.e("MainActivity", "URL の送信に失敗: $url, reason=${result.exceptionOrNull()}")
-            return
         }
-        DeepLinkIntentConsumption.markConsumed(intent)
     }
 
     /**
@@ -403,7 +405,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * カスタムタブからの「ブラウザで開く」遷移であれば、預けられた GeckoSession を取り出す。
-     * トークンは一度のみ消費され、構成変更後の再 onCreate では null（重複生成は URL 重複判定で防止）。
+     * トークンは一度のみ消費される。
      */
     private fun consumeCustomTabHandoff(intent: Intent): CustomTabHandoffStore.Handoff? {
         val token = intent.getStringExtra(CustomTabHandoffStore.EXTRA_HANDOFF_TOKEN) ?: return null
