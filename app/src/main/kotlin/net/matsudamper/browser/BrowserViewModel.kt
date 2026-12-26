@@ -296,6 +296,33 @@ internal class BrowserViewModel(
                 browserTabController.tabs.map { it.tabId },
             )
             eventHandler.trySend { it.onTabsRestored(tabId) }
+            assignUnassignedTabsToProfileGroup()
+        }
+    }
+
+    /**
+     * 閉じたタブの代替や未割当の opener から開いたタブなど、グループを決めずに作られるタブがある。
+     * 未割当のままだとタブ一覧を開くまでタブ件数が表示されないため、プロファイルのグループへ入れる。
+     */
+    private suspend fun assignUnassignedTabsToProfileGroup() {
+        combine(
+            browserTabController.tabStoreState.map { state -> state.tabs.map { it.id to it.profileId } }
+                .distinctUntilChanged(),
+            tabGroupRepository.observeTabGroupAssignments(),
+        ) { tabs, assignments ->
+            val assignedTabIds = assignments
+                .filter { it.groupId.isNotEmpty() }
+                .map { it.tabId }
+                .toSet()
+            tabs.filter { (tabId, _) -> tabId !in assignedTabIds }
+        }.collect { unassignedTabs ->
+            unassignedTabs.forEach { (tabId, profileId) ->
+                val tabProfileId = ProfileId(profileId.ifEmpty { ProfileId.DEFAULT.value })
+                val groupId = tabGroupRepository.getGroupIdForExternalTab(tabProfileId)
+                if (groupId != null) {
+                    tabGroupRepository.assignTabToGroupIfUnassigned(tabId, groupId)
+                }
+            }
         }
     }
 
