@@ -65,6 +65,7 @@ private const val TAG = "BrowserTabScreenState"
 
 /** タブ 1 つあたりに、サブフレーム由来の要求で起動確認を出す上限 */
 private const val MAX_SUBFRAME_EXTERNAL_APP_PROMPTS = 3
+private const val TAB_SWITCH_RECAPTURE_SKIP_MILLIS = 300L
 
 private val PAGE_ZOOM_STEPS = listOf(20, 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200)
 
@@ -380,6 +381,7 @@ internal class BrowserTabScreenState(
     // ドメイン遷移後も古いプレビューが残らないよう、プレビュー取得済みでも毎回更新する。
     var capturePreviewRequestCount by mutableIntStateOf(0)
         private set
+    private var tabSwitchCaptureUptimeMillis = 0L
 
     // false の間は captureTabPreview() が早期 return する。状態遷移が想定どおりに進まないと
     // プレビューが永遠に保存されなくなるため、遷移はすべて理由付きでログに残す。
@@ -864,6 +866,16 @@ internal class BrowserTabScreenState(
             Log.d(TAG, "captureTabPreview skipped: previewCaptureReady=false (tabId=${browserTab.tabId} url=$currentPageUrl)")
             onCaptured?.invoke(null)
             return
+        }
+        // タブ一覧を開いた直後はこの画面が一時停止扱いになり同じ内容をもう一度撮ろうとする。
+        // 遷移アニメーションと重なって描画が詰まるため、直後の撮影は省く
+        val now = SystemClock.uptimeMillis()
+        if (onCaptured == null && now - tabSwitchCaptureUptimeMillis < TAB_SWITCH_RECAPTURE_SKIP_MILLIS) {
+            Log.d(TAG, "captureTabPreview skipped: captured for tab switch just before (tabId=${browserTab.tabId})")
+            return
+        }
+        if (onCaptured != null) {
+            tabSwitchCaptureUptimeMillis = now
         }
         Log.d(TAG, "captureTabPreview start (tabId=${browserTab.tabId} url=$currentPageUrl)")
         geckoView.capturePixels().accept(
