@@ -26,13 +26,6 @@ interface TabGroupRepository {
 
     suspend fun assignTabToGroup(tabId: String, groupId: TabGroupId)
 
-    /**
-     * タブをグループに割り当てる（未割当のときのみ）。
-     * 既に別グループが設定済みの場合は上書きしない。
-     * TabsScreenViewModel のウォッチャーから呼び出し、AppNavigation の事前割り当てを保護する。
-     */
-    suspend fun assignTabToGroupIfUnassigned(tabId: String, groupId: TabGroupId)
-
     /** タブのグループ割り当てを空文字に設定する（タブ削除時） */
     suspend fun removeTabFromGroup(tabId: String)
 
@@ -57,7 +50,7 @@ interface TabGroupRepository {
 
     /**
      * 外部から開くタブの割り当て先グループ。デフォルト指定があればそれ、無ければプロファイルの先頭グループ。
-     * 未割当のまま作ると一覧に出るまでタブ数が表示されないため、必ずどこかへ入れる。
+     * 保存時にも同じグループが選ばれるが、タブを作る前に割り当てておくと表示直後から所属が見える。
      */
     suspend fun getGroupIdForExternalTab(profileId: ProfileId): TabGroupId?
 }
@@ -136,10 +129,6 @@ class TabGroupRepositoryImpl(context: Context) : TabGroupRepository {
 
     override suspend fun assignTabToGroup(tabId: String, groupId: TabGroupId) {
         dao.setTabGroup(tabId, groupId.value)
-    }
-
-    override suspend fun assignTabToGroupIfUnassigned(tabId: String, groupId: TabGroupId) {
-        dao.setTabGroupIfUnassigned(tabId, groupId.value)
     }
 
     override suspend fun removeTabFromGroup(tabId: String) {

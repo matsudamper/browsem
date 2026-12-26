@@ -249,13 +249,6 @@ class TabsScreenViewModelTest {
             return getDefaultGroupId(profileId) ?: groupsFlow.value.firstOrNull()?.id
         }
 
-        override suspend fun assignTabToGroupIfUnassigned(tabId: String, groupId: TabGroupId) {
-            val current = assignmentsFlow.value.find { it.tabId == tabId }
-            if (current == null || current.groupId.isEmpty()) {
-                assignTabToGroup(tabId, groupId)
-            }
-        }
-
         fun setGroups(groups: List<TabGroupData>) {
             groupsFlow.value = groups
         }
@@ -335,50 +328,6 @@ class TabsScreenViewModelTest {
     // -----------------------------------------------------------------------
 
     /**
-     * 再現シナリオ:
-     * 1. グループが3つある（左・中・右）
-     * 2. 3番目（右）のグループを選択（activeGroupIndex = 2）
-     * 3. 新規タブを追加（tabStoreState に新しいタブが追加される）
-     * 4. 新規タブが「右」グループに割り当てられること
-     *
-     * 旧実装のバグ: tabStoreState 変化時点では DB に行がないため assignTabToGroup の UPDATE が
-     * ヒットせず、syncTabs 後に groupId="" で行が作られ、再起動時に先頭グループに再割り当てされた。
-     */
-    @Test
-    fun newTab_isAssignedToActiveGroup_whenActiveGroupIsLast() = runTest(testDispatcher) {
-        val tabStore = FakeTabStore()
-        val repo = FakeTabGroupRepository()
-
-        // グループを3つ設定
-        val groupLeft = TabGroupData(TabGroupId("g1"), "左")
-        val groupMiddle = TabGroupData(TabGroupId("g2"), "中")
-        val groupRight = TabGroupData(TabGroupId("g3"), "右")
-        repo.setGroups(listOf(groupLeft, groupMiddle, groupRight))
-
-        val viewModel = buildViewModel(tabStore, repo, this)
-
-        // createDefaultGroupIfEmpty を完了させる
-        advanceUntilIdle()
-
-        // 右グループ（index=2）を選択
-        viewModel.uiState.value.callbacks.onGroupSelected(2)
-
-        // 新規タブを追加（tabStoreState に行が追加 → DB はまだ空）
-        tabStore.addTab("tab-new")
-
-        // Fake では DB に即時反映されるので、未割当タブが検出されて assignTabToGroup が呼ばれるはず
-        advanceUntilIdle()
-
-        // 新規タブが右グループ（g3）に割り当てられていること
-        val assignment = repo.assignedTabs.lastOrNull { it.first == "tab-new" }
-        assertEquals(
-            "新規タブは選択中のグループ（右=g3）に割り当てられるべき",
-            TabGroupId("g3"),
-            assignment?.second,
-        )
-    }
-
-    /**
      * 再現シナリオ（1つ目のタブが割り当てられない問題）:
      * 起動時に createDefaultGroupIfEmpty が呼ばれる前に tabStoreState に既にタブがある場合、
      * そのタブが正しくグループに割り当てられること。
@@ -402,50 +351,6 @@ class TabsScreenViewModelTest {
             TabGroupId("default"),
             assignment?.second,
         )
-    }
-
-    /**
-     * 再現シナリオ（1つ目の新規タブが割り当てられない問題の本質）:
-     * アクティブグループが設定されている状態で最初の新規タブを追加した場合、
-     * そのタブがアクティブグループに割り当てられること。
-     *
-     * 旧実装では：
-     * - tabStoreState 変化を検知 → assignTabToGroup 呼び出し
-     * - DB にタブ行がまだないため UPDATE がヒットしない
-     * - 1個目は失敗し、2個目以降（DB 行が存在する）は成功していた
-     *
-     * 新実装では：
-     * - DB 書き込み後に observeTabGroupAssignments が未割当タブを検出して割り当て
-     */
-    @Test
-    fun firstNewTab_isAssignedToActiveGroup_notSkipped() = runTest(testDispatcher) {
-        val tabStore = FakeTabStore()
-        val repo = FakeTabGroupRepository()
-
-        val groupA = TabGroupData(TabGroupId("gA"), "グループA")
-        val groupB = TabGroupData(TabGroupId("gB"), "グループB")
-        repo.setGroups(listOf(groupA, groupB))
-
-        val viewModel = buildViewModel(tabStore, repo, this)
-        advanceUntilIdle()
-
-        // グループB（index=1）を選択
-        viewModel.uiState.value.callbacks.onGroupSelected(1)
-
-        // 1つ目の新規タブを追加
-        tabStore.addTab("tab-1")
-        advanceUntilIdle()
-
-        // 2つ目の新規タブを追加
-        tabStore.addTab("tab-2")
-        advanceUntilIdle()
-
-        // 両方ともグループBに割り当てられていること
-        val assignment1 = repo.assignedTabs.lastOrNull { it.first == "tab-1" }
-        val assignment2 = repo.assignedTabs.lastOrNull { it.first == "tab-2" }
-
-        assertEquals("1つ目の新規タブもグループBに割り当てられるべき", TabGroupId("gB"), assignment1?.second)
-        assertEquals("2つ目の新規タブもグループBに割り当てられるべき", TabGroupId("gB"), assignment2?.second)
     }
 
     // -----------------------------------------------------------------------
@@ -500,43 +405,6 @@ class TabsScreenViewModelTest {
         viewModel.uiState.value.callbacks.onGroupPageChanged(0)
         advanceUntilIdle()
         assertEquals("ユーザースワイプによるページ変更は反映される", 0, viewModel.activeGroupIndexFromUiState())
-    }
-
-    /**
-     * 中間ページ問題＋タブ追加の統合テスト。
-     * アニメーション中に中間ページが報告された後でタブを追加しても、
-     * 正しいグループに割り当てられることを確認する。
-     */
-    @Test
-    fun newTab_assignedToCorrectGroup_evenAfterIntermediatePageReport() = runTest(testDispatcher) {
-        val tabStore = FakeTabStore()
-        val repo = FakeTabGroupRepository()
-
-        val groupLeft = TabGroupData(TabGroupId("g1"), "左")
-        val groupMiddle = TabGroupData(TabGroupId("g2"), "中")
-        val groupRight = TabGroupData(TabGroupId("g3"), "右")
-        repo.setGroups(listOf(groupLeft, groupMiddle, groupRight))
-
-        val viewModel = buildViewModel(tabStore, repo, this)
-        advanceUntilIdle()
-
-        // 右グループ（index=2）を選択
-        viewModel.uiState.value.callbacks.onGroupSelected(2)
-
-        // Pager アニメーション中に中間ページ(1)が報告される
-        viewModel.uiState.value.callbacks.onGroupPageChanged(1)
-
-        // この状態で新規タブを追加
-        tabStore.addTab("tab-after-animation")
-        advanceUntilIdle()
-
-        // 新規タブは右グループ（g3）に割り当てられるべき（中グループ g2 ではない）
-        val assignment = repo.assignedTabs.lastOrNull { it.first == "tab-after-animation" }
-        assertEquals(
-            "アニメーション中間ページの後でも新規タブは右グループ（g3）に割り当てられるべき",
-            TabGroupId("g3"),
-            assignment?.second,
-        )
     }
 
     // -----------------------------------------------------------------------

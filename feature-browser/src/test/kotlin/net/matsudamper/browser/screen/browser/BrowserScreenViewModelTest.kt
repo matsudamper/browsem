@@ -60,7 +60,6 @@ class BrowserScreenViewModelTest {
         override suspend fun createDefaultGroupIfEmpty(tabIds: List<String>) = TabGroupId("default")
         override suspend fun addGroup(name: String, sortOrder: Int, profileId: ProfileId) = TabGroupId("new")
         override suspend fun assignTabToGroup(tabId: String, groupId: TabGroupId) {}
-        override suspend fun assignTabToGroupIfUnassigned(tabId: String, groupId: TabGroupId) {}
         override suspend fun removeTabFromGroup(tabId: String) {}
         override suspend fun reorderGroups(orderedGroupIds: List<String>) {}
         override suspend fun renameGroup(groupId: TabGroupId, name: String) {}

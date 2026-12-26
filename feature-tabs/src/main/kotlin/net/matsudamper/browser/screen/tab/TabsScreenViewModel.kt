@@ -217,30 +217,6 @@ class TabsScreenViewModel(
             val initialTabs = tabStore.tabStoreState.first()
             tabGroupRepository.createDefaultGroupIfEmpty(initialTabs.tabs.map { it.id })
             profileRepository.createDefaultProfileIfEmpty()
-            // createDefaultGroupIfEmpty 完了後に監視を開始することで、グループが存在しない状態で
-            // 新規タブの割り当てがスキップされる競合状態を防ぐ。
-            // TabGroupDao.setTabGroup は INSERT IGNORE + UPDATE を行うため、
-            // TabPersistenceCoordinator が tab_state 行を作成する前でも割り当てが成功する。
-            viewModelStateFlow.collect { state ->
-                // 表示中プロファイルのタブだけを対象にする。別プロファイルのタブを
-                // 表示中グループへ入れると Cookie の分離と一覧が食い違う
-                val activeProfileId = state.activeProfile?.id ?: return@collect
-                val allTabIds = state.tabStoreState.tabs
-                    .filter { it.profileId == activeProfileId.value }
-                    .map { it.id }
-                    .toSet()
-                val assignedTabIds = state.assignments
-                    .filter { it.groupId.isNotEmpty() }
-                    .map { it.tabId }
-                    .toSet()
-                val unassigned = allTabIds - assignedTabIds
-                val activeGroup = state.groups.getOrNull(state.activeGroupIndex ?: 0)
-                if (unassigned.isEmpty()) return@collect
-                if (activeGroup == null) return@collect
-                unassigned.forEach { tabId ->
-                    tabGroupRepository.assignTabToGroupIfUnassigned(tabId, activeGroup.id)
-                }
-            }
         }
         viewModelScope.launch {
             // 初回: 選択中タブが属するグループを activeGroupIndex に復元する。
