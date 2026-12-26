@@ -60,8 +60,6 @@ import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.TabGroupId
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.data.forminput.parseFormInputPageKey
-import net.matsudamper.browser.feature.media.MediaWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.navigation.AddressEditNavContent
 import net.matsudamper.browser.navigation.AddressesNavContent
 import net.matsudamper.browser.navigation.AppDestination
@@ -89,7 +87,6 @@ import net.matsudamper.browser.ui.browser.BrowserScreen
 import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.tabs.TabsScreen
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
 @Composable
@@ -367,8 +364,6 @@ private fun MainBrowserContent(
     outerNavActions: OuterNavActions,
     selectTabRequester: SelectTabRequester,
 ) {
-    val themeColorExtension: ThemeColorWebExtension = koinInject()
-    val mediaWebExtension: MediaWebExtension = koinInject()
     val profileSwitcher = uiState.profileSwitcher
     val callbacks = uiState.callbacks
     val currentUiState by rememberUpdatedState(uiState)
@@ -575,8 +570,6 @@ private fun MainBrowserContent(
                                     geminiNanoSemanticSearchModelKey = uiState.geminiNanoSemanticSearchModelKey,
                                     semanticSearchProvider = uiState.semanticSearchProvider,
                                     googleAiStudioApiKey = uiState.googleAiStudioApiKey,
-                                    themeColorExtension = themeColorExtension,
-                                    mediaWebExtension = mediaWebExtension,
                                     tabCount = tabCount,
                                     onInstallExtensionRequest = onInstallExtensionRequest,
                                     onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,

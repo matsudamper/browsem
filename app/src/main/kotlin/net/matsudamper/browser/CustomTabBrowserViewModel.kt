@@ -97,6 +97,8 @@ internal class CustomTabBrowserViewModel(
     webSuggestionRepository: WebSuggestionRepository,
     webAppRepository: WebAppRepository,
     private val customTabsWarmupStore: CustomTabsWarmupStore,
+    private val webAuthnCompatStartup: WebAuthnCompatStartup,
+    pageServices: BrowserTabPageServices,
     private val mediaWebExtension: MediaWebExtension,
     private val pageTranslationWebExtension: PageTranslationWebExtension,
     private val translatorApiWebExtension: TranslatorApiWebExtension,
@@ -113,7 +115,10 @@ internal class CustomTabBrowserViewModel(
         persistenceScope = applicationScope,
     )
     private val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
-    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(browserSessionLifecycleController)
+    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(
+        sessionLifecycleController = browserSessionLifecycleController,
+        pageServices = pageServices,
+    )
 
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -299,6 +304,7 @@ internal class CustomTabBrowserViewModel(
         // BrowserAppShell の外側ナビ（サイトの設定など）で Root が一時的に外れるため、
         // 既存タブを再利用する。プロファイル移動でタブを差し替えたあとも、ここで作り直さない。
         if (browserTabController.tabs.isNotEmpty()) return
+        webAuthnCompatStartup.awaitReady()
         val initialUrl = launchRequest.initialUrl.takeIf { it.isNotBlank() }
             ?: settingsRepository.settings.first().resolvedHomepageUrl()
         val handoff = pendingHandoff

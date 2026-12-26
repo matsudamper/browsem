@@ -33,8 +33,6 @@ import net.matsudamper.browser.feature.networklog.NetworkLogBody
 import net.matsudamper.browser.feature.networklog.NetworkLogEntry
 import net.matsudamper.browser.feature.networklog.NetworkLogStore
 import net.matsudamper.browser.feature.networklog.NetworkLogWebExtension
-import org.koin.compose.koinInject
-import org.mozilla.geckoview.GeckoSession
 
 /**
  * ネットワークログ画面の UiState を組み立てる。
@@ -43,26 +41,21 @@ import org.mozilla.geckoview.GeckoSession
  */
 @Composable
 internal fun rememberNetworkLogUiState(
-    session: GeckoSession,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     onDismiss: () -> Unit,
 ): NetworkLogUiState {
     val context = LocalContext.current
-    val store: NetworkLogStore = koinInject()
-    val extension: NetworkLogWebExtension = koinInject()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val coroutineScope = rememberCoroutineScope()
-    val holder = remember(session) {
-        NetworkLogStateHolder(
-            extension = extension,
-            store = store,
+    val holder = remember(pageCallbacks) {
+        pageCallbacks.createNetworkLogStateHolder(
             context = context,
             coroutineScope = coroutineScope,
             onDismiss = { currentOnDismiss() },
         )
     }
-    val entries by store.entries.collectAsState()
-    val tabIds by extension.sessionTabIds.collectAsState()
-    val tabId = tabIds[session]
+    val entries by pageCallbacks.networkLogEntries.collectAsState()
+    val tabId by pageCallbacks.networkLogTabId.collectAsState(initial = null)
 
     LaunchedEffect(holder, holder.selectedId, holder.previewReloadCount) {
         holder.loadPreview()

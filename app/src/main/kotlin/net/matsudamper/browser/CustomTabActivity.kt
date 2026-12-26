@@ -40,12 +40,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ThemeMode
-import net.matsudamper.browser.feature.media.MediaWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.ui.common.BrowserTheme
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
-import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.mozilla.geckoview.GeckoRuntime
 
@@ -99,27 +96,25 @@ class CustomTabActivity : ComponentActivity() {
             }
         }
         setContent {
-            val runtime = geckoRuntime ?: return@setContent
+            if (geckoRuntime == null) return@setContent
             val currentUiState by browserViewModel.uiState.collectAsState()
             val uiState = currentUiState ?: return@setContent
 
             BrowserTheme(themeMode = uiState.settings.themeMode) {
-                WebAuthnCompatStartupGate(runtime = runtime) {
-                    BrowserAppShell(
-                        findTabSecurityInfo = uiState.callbacks::findTabSecurityInfo,
-                    ) { outerNavActions ->
-                        CustomTabOpaqueShell {
-                            CustomTabScreen(
-                                uiState = uiState,
-                                outerNavActions = outerNavActions,
-                                onClose = ::finish,
-                                onOpenInBrowser = ::openInMainBrowser,
-                                onOpenNewTabInBrowser = ::openNewTabInMainBrowser,
-                                onRequestDownloadNotificationPermission = {
-                                    requestDownloadNotificationPermission()
-                                },
-                            )
-                        }
+                BrowserAppShell(
+                    findTabSecurityInfo = uiState.callbacks::findTabSecurityInfo,
+                ) { outerNavActions ->
+                    CustomTabOpaqueShell {
+                        CustomTabScreen(
+                            uiState = uiState,
+                            outerNavActions = outerNavActions,
+                            onClose = ::finish,
+                            onOpenInBrowser = ::openInMainBrowser,
+                            onOpenNewTabInBrowser = ::openNewTabInMainBrowser,
+                            onRequestDownloadNotificationPermission = {
+                                requestDownloadNotificationPermission()
+                            },
+                        )
                     }
                 }
             }
@@ -204,8 +199,6 @@ private fun CustomTabScreen(
     onOpenNewTabInBrowser: (url: String, referrerUrl: String?) -> Unit,
     onRequestDownloadNotificationPermission: suspend () -> Unit,
 ) {
-    val themeColorExtension: ThemeColorWebExtension = koinInject()
-    val mediaWebExtension: MediaWebExtension = koinInject()
     val callbacks = uiState.callbacks
     LaunchedEffect(callbacks) {
         callbacks.onCreateInitialTab()
@@ -249,8 +242,6 @@ private fun CustomTabScreen(
         geminiNanoSemanticSearchModelKey = settings.geminiNanoSemanticSearchModelKey,
         semanticSearchProvider = settings.semanticSearchProvider,
         googleAiStudioApiKey = settings.googleAiStudioApiKey,
-        themeColorExtension = themeColorExtension,
-        mediaWebExtension = mediaWebExtension,
         tabCount = 1,
         onInstallExtensionRequest = {},
         onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,

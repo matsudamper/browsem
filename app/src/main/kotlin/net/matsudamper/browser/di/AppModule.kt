@@ -9,11 +9,11 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import net.matsudamper.browser.BackgroundSessionSuspender
+import net.matsudamper.browser.BrowserTabPageServices
 import net.matsudamper.browser.BrowserViewModel
 import net.matsudamper.browser.CustomTabBrowserViewModel
 import net.matsudamper.browser.CustomTabLaunchRequest
@@ -27,9 +27,9 @@ import net.matsudamper.browser.MainBrowserSessionHolder
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
+import net.matsudamper.browser.WebAuthnCompatStartup
 import net.matsudamper.browser.WebExtensionActionController
 import net.matsudamper.browser.data.BackupRepository
-import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.ProfileRepositoryImpl
 import net.matsudamper.browser.data.SettingsRepository
@@ -352,10 +352,71 @@ internal fun geckoDownloadManager(
     downloadRepository: DownloadRepository,
 ): GeckoDownloadManager = GeckoDownloadManager(context, downloadRepository)
 
+@Factory
+internal fun webAuthnCompatStartup(
+    webAuthnCompatWebExtension: WebAuthnCompatWebExtension,
+    runtime: GeckoRuntime,
+): WebAuthnCompatStartup {
+    return WebAuthnCompatStartup(
+        webAuthnCompatWebExtension = webAuthnCompatWebExtension,
+        runtime = runtime,
+    )
+}
+
+@Single
+internal fun browserTabPageServices(
+    geckoDownloadManager: GeckoDownloadManager,
+    siteSettingsRepository: SiteSettingsRepository,
+    settingsRepository: SettingsRepository,
+    crashLogRepository: CrashLogRepository,
+    webAppShortcutManager: WebAppShortcutManager,
+    addressRepository: AddressRepository,
+    formInputRepository: FormInputRepository,
+    addressAutofillCoordinator: AddressAutofillCoordinator,
+    formInputAutofillCoordinator: FormInputAutofillCoordinator,
+    webExtensionActionController: WebExtensionActionController,
+    networkLogStore: NetworkLogStore,
+    themeColorWebExtension: ThemeColorWebExtension,
+    mediaWebExtension: MediaWebExtension,
+    mockLocationWebExtension: MockLocationWebExtension,
+    viewportScaleWebExtension: ViewportScaleWebExtension,
+    findInPageWebExtension: FindInPageWebExtension,
+    twitterShareWebExtension: TwitterShareWebExtension,
+    webShareFilesWebExtension: WebShareFilesWebExtension,
+    devToolsWebExtension: DevToolsWebExtension,
+    networkLogWebExtension: NetworkLogWebExtension,
+    pageTranslationWebExtension: PageTranslationWebExtension,
+): BrowserTabPageServices {
+    return BrowserTabPageServices(
+        geckoDownloadManager = geckoDownloadManager,
+        siteSettingsRepository = siteSettingsRepository,
+        settingsRepository = settingsRepository,
+        crashLogRepository = crashLogRepository,
+        webAppShortcutManager = webAppShortcutManager,
+        addressRepository = addressRepository,
+        formInputRepository = formInputRepository,
+        addressAutofillCoordinator = addressAutofillCoordinator,
+        formInputAutofillCoordinator = formInputAutofillCoordinator,
+        webExtensionActionController = webExtensionActionController,
+        networkLogStore = networkLogStore,
+        themeColorWebExtension = themeColorWebExtension,
+        mediaWebExtension = mediaWebExtension,
+        mockLocationWebExtension = mockLocationWebExtension,
+        viewportScaleWebExtension = viewportScaleWebExtension,
+        findInPageWebExtension = findInPageWebExtension,
+        twitterShareWebExtension = twitterShareWebExtension,
+        webShareFilesWebExtension = webShareFilesWebExtension,
+        devToolsWebExtension = devToolsWebExtension,
+        networkLogWebExtension = networkLogWebExtension,
+        pageTranslationWebExtension = pageTranslationWebExtension,
+    )
+}
+
 @KoinViewModel
 internal fun browserViewModel(
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
     settingsRepository: SettingsRepository,
     tabRepository: TabRepository,
     tabGroupRepository: TabGroupRepository,
@@ -372,6 +433,7 @@ internal fun browserViewModel(
     return BrowserViewModel(
         runtime = runtime,
         mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
         settingsRepository = settingsRepository,
         tabRepository = tabRepository,
         tabGroupRepository = tabGroupRepository,
@@ -609,6 +671,8 @@ internal fun customTabBrowserViewModel(
     webAppRepository: WebAppRepository,
     customTabsWarmupStore: CustomTabsWarmupStore,
     mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
+    webAuthnCompatStartup: WebAuthnCompatStartup,
     pageTranslationWebExtension: PageTranslationWebExtension,
     translatorApiWebExtension: TranslatorApiWebExtension,
     applicationCoroutineScope: CoroutineScope,
@@ -626,6 +690,8 @@ internal fun customTabBrowserViewModel(
         webAppRepository = webAppRepository,
         customTabsWarmupStore = customTabsWarmupStore,
         mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
+        webAuthnCompatStartup = webAuthnCompatStartup,
         pageTranslationWebExtension = pageTranslationWebExtension,
         translatorApiWebExtension = translatorApiWebExtension,
         applicationScope = applicationCoroutineScope,
@@ -645,6 +711,8 @@ internal fun webAppBrowserViewModel(
     webAppShortcutManager: WebAppShortcutManager,
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
+    webAuthnCompatStartup: WebAuthnCompatStartup,
     pageTranslationWebExtension: PageTranslationWebExtension,
     translatorApiWebExtension: TranslatorApiWebExtension,
     applicationCoroutineScope: CoroutineScope,
@@ -659,6 +727,8 @@ internal fun webAppBrowserViewModel(
         webAppShortcutManager = webAppShortcutManager,
         runtime = runtime,
         mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
+        webAuthnCompatStartup = webAuthnCompatStartup,
         pageTranslationWebExtension = pageTranslationWebExtension,
         translatorApiWebExtension = translatorApiWebExtension,
         applicationScope = applicationCoroutineScope,

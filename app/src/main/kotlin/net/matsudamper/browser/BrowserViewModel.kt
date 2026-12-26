@@ -147,6 +147,7 @@ internal data class ExternalTabFinishCleanup(
 internal class BrowserViewModel(
     private val runtime: GeckoRuntime,
     private val mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
     private val settingsRepository: SettingsRepository,
     private val tabRepository: TabRepository,
     private val tabGroupRepository: TabGroupRepository,
@@ -168,7 +169,10 @@ internal class BrowserViewModel(
         persistenceScope = applicationScope,
     )
     private val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
-    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(browserSessionLifecycleController)
+    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(
+        sessionLifecycleController = browserSessionLifecycleController,
+        pageServices = pageServices,
+    )
 
     init {
         browserTabController.onTabListChanged = {

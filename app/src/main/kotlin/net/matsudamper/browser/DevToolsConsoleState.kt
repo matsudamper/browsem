@@ -15,7 +15,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
-import org.koin.compose.koinInject
 import org.mozilla.geckoview.GeckoSession
 
 /**
@@ -25,29 +24,25 @@ import org.mozilla.geckoview.GeckoSession
  */
 @Composable
 internal fun rememberDevToolsConsoleUiState(
-    session: GeckoSession,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     onDismiss: () -> Unit,
 ): DevToolsConsoleUiState {
     val context = LocalContext.current
-    val extension: DevToolsWebExtension = koinInject()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val holder = remember(session, extension) {
-        DevToolsConsoleStateHolder(
-            session = session,
-            extension = extension,
+    val holder = remember(pageCallbacks) {
+        pageCallbacks.createDevToolsConsoleStateHolder(
             context = context,
             onDismissRequest = { currentOnDismiss() },
         )
     }
-    // 画面を開いている間だけページ側の console 出力を転送させる
     DisposableEffect(holder) {
-        extension.setConsoleWatching(session, true)
+        pageCallbacks.onSetConsoleWatching(true)
         onDispose {
-            extension.setConsoleWatching(session, false)
+            pageCallbacks.onSetConsoleWatching(false)
         }
     }
-    val entriesBySession by extension.consoleEntries.collectAsState()
-    return holder.createUiState(entries = entriesBySession[session].orEmpty())
+    val entries by pageCallbacks.consoleEntries.collectAsState(initial = listOf())
+    return holder.createUiState(entries = entries)
 }
 
 @Stable

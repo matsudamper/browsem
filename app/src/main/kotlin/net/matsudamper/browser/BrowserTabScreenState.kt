@@ -51,7 +51,6 @@ import net.matsudamper.browser.semanticsearch.SemanticSearchConfig
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.ui.browser.BrowserScreenUiState
 import org.json.JSONObject
-import org.koin.compose.koinInject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -70,48 +69,29 @@ private val PAGE_ZOOM_STEPS = listOf(20, 25, 33, 50, 67, 75, 80, 90, 100, 110, 1
 
 @Composable
 internal fun rememberBrowserTabScreenState(
-    browserTab: BrowserTab,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     homepageUrl: String,
     searchTemplate: String,
-    isSinglePageMode: Boolean = false,
-    webAppPinnedHost: String? = null,
-    onWebAppCrossDomainNavigation: ((String) -> Unit)? = null,
-    onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)? = null,
-    onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)? = null,
-    onRequestDownloadNotificationPermission: suspend () -> Unit = {},
-    onRequestAndroidPermissions: suspend (Array<String>) -> Array<String> = { emptyArray() },
-    externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener? = null,
-    externalTabInitialUrl: String? = null,
+    isSinglePageMode: Boolean,
+    webAppPinnedHost: String?,
+    onWebAppCrossDomainNavigation: ((String) -> Unit)?,
+    onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)?,
+    onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)?,
+    onRequestDownloadNotificationPermission: suspend () -> Unit,
+    onRequestAndroidPermissions: suspend (Array<String>) -> Array<String>,
+    externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener?,
+    externalTabInitialUrl: String?,
 ): BrowserTabScreenState {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val geckoDownloadManager: GeckoDownloadManager = koinInject()
-    val findInPageWebExtension: FindInPageWebExtension = koinInject()
-    val devToolsWebExtension: DevToolsWebExtension = koinInject()
-    val siteSettingsRepository: SiteSettingsRepository = koinInject()
-    val settingsRepository: SettingsRepository = koinInject()
-    val webExtensionActionController: WebExtensionActionController = koinInject()
-    val pageTranslationWebExtension: PageTranslationWebExtension = koinInject()
-    val crashLogRepository: CrashLogRepository = koinInject()
-    val webAppShortcutManager: WebAppShortcutManager = koinInject()
-    val state = remember(browserTab) {
-        BrowserTabScreenState(
-            browserTab = browserTab,
+    val state = remember(pageCallbacks) {
+        pageCallbacks.createScreenState(
             homepageUrl = homepageUrl,
             searchTemplate = searchTemplate,
             isSinglePageMode = isSinglePageMode,
             webAppPinnedHost = webAppPinnedHost,
             onWebAppCrossDomainNavigation = onWebAppCrossDomainNavigation,
             coroutineScope = coroutineScope,
-            geckoDownloadManager = geckoDownloadManager,
-            findInPageWebExtension = findInPageWebExtension,
-            devToolsWebExtension = devToolsWebExtension,
-            siteSettingsRepository = siteSettingsRepository,
-            settingsRepository = settingsRepository,
-            webExtensionActionController = webExtensionActionController,
-            pageTranslationWebExtension = pageTranslationWebExtension,
-            crashLogRepository = crashLogRepository,
-            webAppShortcutManager = webAppShortcutManager,
             context = context,
             onHistoryRecord = onHistoryRecord,
             onHistoryTitleUpdate = onHistoryTitleUpdate,

@@ -26,14 +26,11 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import net.matsudamper.browser.feature.media.MediaWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
 import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.common.BrowserTheme
 import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.mozilla.geckoview.GeckoRuntime
 
@@ -73,7 +70,7 @@ class WebAppActivity : ComponentActivity() {
         )
         setContent {
             // ViewModel は GeckoRuntime を必要とするため、初期化を待ってから触る。
-            val runtime = geckoRuntime ?: return@setContent
+            if (geckoRuntime == null) return@setContent
             val browserViewModel: WebAppBrowserViewModel = koinViewModel { parametersOf(launchRequest) }
             val currentUiState by browserViewModel.uiState.collectAsState()
             val uiState = currentUiState ?: return@setContent
@@ -94,85 +91,79 @@ class WebAppActivity : ComponentActivity() {
             }
 
             BrowserTheme(themeMode = uiState.settings.themeMode) {
-                WebAuthnCompatStartupGate(runtime = runtime) {
-                    LaunchedEffect(callbacks) {
-                        callbacks.onScreenReady()
-                    }
-                    val themeColorExtension: ThemeColorWebExtension = koinInject()
-                    val mediaWebExtension: MediaWebExtension = koinInject()
-                    val webAppScreenViewModel: WebAppScreenViewModel = koinViewModel()
-                    val screenUiState by webAppScreenViewModel.uiState.collectAsState()
+                LaunchedEffect(callbacks) {
+                    callbacks.onScreenReady()
+                }
+                val webAppScreenViewModel: WebAppScreenViewModel = koinViewModel()
+                val screenUiState by webAppScreenViewModel.uiState.collectAsState()
 
-                    BrowserAppShell(
-                        findTabSecurityInfo = callbacks::findTabSecurityInfo,
-                    ) { outerNavActions ->
-                        val webAppTab = uiState.tab
-                        if (webAppTab == null) {
-                            BrowserContentLoadingIndicator()
-                        } else {
-                            val activeTab = webAppTab.tab.browserTab
-                            val taskTitle = activeTab.title
-                            val taskFavicon = activeTab.faviconBitmap
-                            LaunchedEffect(taskTitle, taskFavicon) {
-                                updateTaskDescription(taskTitle, taskFavicon)
-                            }
-                            val settings = uiState.settings
-                            GeckoBrowserTab(
-                                modifier = Modifier.fillMaxSize(),
-                                uiState = webAppTab.tab,
-                                homepageUrl = webAppTab.startUrl,
-                                searchTemplate = settings.searchTemplate,
-                                translationProvider = settings.translationProvider,
-                                geminiNanoModelKey = settings.geminiNanoModelKey,
-                                geminiNanoSemanticSearchModelKey = settings.geminiNanoSemanticSearchModelKey,
-                                semanticSearchProvider = settings.semanticSearchProvider,
-                                googleAiStudioApiKey = settings.googleAiStudioApiKey,
-                                themeColorExtension = themeColorExtension,
-                                mediaWebExtension = mediaWebExtension,
-                                tabCount = 1,
-                                onInstallExtensionRequest = {},
-                                onRequestDownloadNotificationPermission = { requestDownloadNotificationPermission() },
-                                onOpenSettings = {},
-                                onOpenSiteSettings = { url ->
-                                    outerNavActions.openSiteSettings(url, activeTab.tabId)
-                                },
-                                onOpenDownloads = null,
-                                onOpenTabs = {},
-                                enableTabUi = false,
-                                showInstallExtensionItem = false,
-                                customTabMode = false,
-                                webAppMode = true,
-                                webAppPinnedHost = webAppTab.pinnedHost,
-                                webAppLaunchInfo = webAppTab.launchInfo,
-                                webAppRegisteredTitle = webAppTab.registeredTitle,
-                                onWebAppCrossDomainNavigation = ::openInCustomTab,
-                                onCloseCustomTab = null,
-                                onOpenInBrowser = ::openInMainBrowser,
-                                onOpenNewSessionRequest = { uri ->
-                                    callbacks.onOpenPopup(uri, activeTab.tabId)
-                                },
-                                onOpenNewTabRequest = { uri, referrerUrl ->
-                                    openNewTabInMainBrowser(uri, referrerUrl)
-                                },
-                                onCloseTab = null,
-                                externalDownloadDialogListener = null,
-                                externalTabInitialUrl = null,
-                                onToolbarHorizontalDrag = {},
-                                onToolbarDragEnd = {},
-                                onHistoryRecord = screenUiState.callbacks::onHistoryRecord,
-                                onHistoryTitleUpdate = screenUiState.callbacks::onHistoryTitleUpdate,
-                                onRegisterWebApp = screenUiState.callbacks::onRegisterWebApp,
-                                urlBarSuggestions = screenUiState.urlBarSuggestions,
-                                onUrlInputChanged = screenUiState.callbacks::onUrlInputChanged,
-                                onReevaluateOpenerRetention = {
-                                    WindowOpenSessionPolicy.postAfterFrame {
-                                        callbacks.onRetainOpenersOfLivePopups()
-                                    }
-                                },
-                                profileSwitcher = null,
-                                onMoveTabToProfile = null,
-                            )
+                BrowserAppShell(
+                    findTabSecurityInfo = callbacks::findTabSecurityInfo,
+                ) { outerNavActions ->
+                    val webAppTab = uiState.tab
+                    if (webAppTab == null) {
+                        BrowserContentLoadingIndicator()
+                    } else {
+                        val activeTab = webAppTab.tab.browserTab
+                        val taskTitle = activeTab.title
+                        val taskFavicon = activeTab.faviconBitmap
+                        LaunchedEffect(taskTitle, taskFavicon) {
+                            updateTaskDescription(taskTitle, taskFavicon)
                         }
+                        val settings = uiState.settings
+                        GeckoBrowserTab(
+                            modifier = Modifier.fillMaxSize(),
+                            uiState = webAppTab.tab,
+                            homepageUrl = webAppTab.startUrl,
+                            searchTemplate = settings.searchTemplate,
+                            translationProvider = settings.translationProvider,
+                            geminiNanoModelKey = settings.geminiNanoModelKey,
+                            geminiNanoSemanticSearchModelKey = settings.geminiNanoSemanticSearchModelKey,
+                            semanticSearchProvider = settings.semanticSearchProvider,
+                            googleAiStudioApiKey = settings.googleAiStudioApiKey,
+                            tabCount = 1,
+                            onInstallExtensionRequest = {},
+                            onRequestDownloadNotificationPermission = { requestDownloadNotificationPermission() },
+                            onOpenSettings = {},
+                            onOpenSiteSettings = { url ->
+                                outerNavActions.openSiteSettings(url, activeTab.tabId)
+                            },
+                            onOpenDownloads = null,
+                            onOpenTabs = {},
+                            enableTabUi = false,
+                            showInstallExtensionItem = false,
+                            customTabMode = false,
+                            webAppMode = true,
+                            webAppPinnedHost = webAppTab.pinnedHost,
+                            webAppLaunchInfo = webAppTab.launchInfo,
+                            webAppRegisteredTitle = webAppTab.registeredTitle,
+                            onWebAppCrossDomainNavigation = ::openInCustomTab,
+                            onCloseCustomTab = null,
+                            onOpenInBrowser = ::openInMainBrowser,
+                            onOpenNewSessionRequest = { uri ->
+                                callbacks.onOpenPopup(uri, activeTab.tabId)
+                            },
+                            onOpenNewTabRequest = { uri, referrerUrl ->
+                                openNewTabInMainBrowser(uri, referrerUrl)
+                            },
+                            onCloseTab = null,
+                            externalDownloadDialogListener = null,
+                            externalTabInitialUrl = null,
+                            onToolbarHorizontalDrag = {},
+                            onToolbarDragEnd = {},
+                            onHistoryRecord = screenUiState.callbacks::onHistoryRecord,
+                            onHistoryTitleUpdate = screenUiState.callbacks::onHistoryTitleUpdate,
+                            onRegisterWebApp = screenUiState.callbacks::onRegisterWebApp,
+                            urlBarSuggestions = screenUiState.urlBarSuggestions,
+                            onUrlInputChanged = screenUiState.callbacks::onUrlInputChanged,
+                            onReevaluateOpenerRetention = {
+                                WindowOpenSessionPolicy.postAfterFrame {
+                                    callbacks.onRetainOpenersOfLivePopups()
+                                }
+                            },
+                            profileSwitcher = null,
+                            onMoveTabToProfile = null,
+                        )
                     }
                 }
             }

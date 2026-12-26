@@ -72,6 +72,8 @@ internal class WebAppBrowserViewModel(
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
+    private val webAuthnCompatStartup: WebAuthnCompatStartup,
+    pageServices: BrowserTabPageServices,
     private val runtime: GeckoRuntime,
     private val mediaWebExtension: MediaWebExtension,
     private val pageTranslationWebExtension: PageTranslationWebExtension,
@@ -87,7 +89,10 @@ internal class WebAppBrowserViewModel(
         persistenceScope = applicationScope,
     )
     private val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
-    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(browserSessionLifecycleController)
+    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(
+        sessionLifecycleController = browserSessionLifecycleController,
+        pageServices = pageServices,
+    )
 
     private val webAppTabFlow = MutableStateFlow<WebAppTab?>(null)
 
@@ -189,6 +194,7 @@ internal class WebAppBrowserViewModel(
         if (isTabCreationStarted) return
         isTabCreationStarted = true
         viewModelScope.launch {
+            webAuthnCompatStartup.awaitReady()
             val migratedLaunchInfo = migrateLegacyShortcut(launchRequest.target)
             if (migratedLaunchInfo == null) {
                 webAppTabFlow.value = createWebAppTab(launchRequest)
