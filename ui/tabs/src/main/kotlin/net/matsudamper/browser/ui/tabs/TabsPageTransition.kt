@@ -3,6 +3,7 @@ package net.matsudamper.browser.ui.tabs
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -153,6 +155,9 @@ internal object PreviewTabCardPreviewRegistry : TabCardPreviewRegistry, TabCardP
 private const val PAGE_IMAGE_WAIT_MILLIS: Int = 200
 private const val CONTENT_FADE_MILLIS: Int = 100
 private const val PAGE_RESIZE_MILLIS: Int = 300
+private const val MIN_PAGE_RESIZE_MILLIS: Int = 150
+private const val SMOOTH_FRAME_MILLIS: Long = 32
+private const val NANOS_PER_MILLI: Long = 1_000_000
 
 internal class TabsPageSnapshot(
     val image: ImageBitmap,
@@ -184,7 +189,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
         coroutineScope {
             launch { contentAlpha.animateTo(1f, tween(CONTENT_FADE_MILLIS)) }
             if (image != null) {
-                launch { cardFraction.animateTo(1f, resizeSpec) }
+                launch { cardFraction.animateTo(1f, awaitSmoothResizeSpec()) }
             }
         }
         transitionImage = null
@@ -197,7 +202,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
         } else {
             cardFraction.snapTo(1f)
             transitionImage = expandingPage
-            cardFraction.animateTo(0f, resizeSpec)
+            cardFraction.animateTo(0f, awaitSmoothResizeSpec())
         }
     }
 
@@ -206,8 +211,28 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
         contentAlpha.snapTo(1f)
     }
 
-    private companion object {
-        val resizeSpec = tween<Float>(PAGE_RESIZE_MILLIS, easing = FastOutSlowInEasing)
+    /**
+     * 画面の構築で詰まったフレームの最中に始めると動きが飛んで見えるため、フレームが間に合うようになるまで待つ。
+     * 待った分だけ拡大縮小を短くし、遷移全体の時間は [PAGE_RESIZE_MILLIS] から延ばさない。
+     */
+    private suspend fun awaitSmoothResizeSpec(): TweenSpec<Float> {
+        val firstFrameNanos = withFrameNanos { it }
+        var previousFrameNanos = firstFrameNanos
+        var waitedMillis = 0L
+        var lastFrameMillis = 0L
+        while (waitedMillis < PAGE_RESIZE_MILLIS - MIN_PAGE_RESIZE_MILLIS) {
+            val frameNanos = withFrameNanos { it }
+            lastFrameMillis = (frameNanos - previousFrameNanos) / NANOS_PER_MILLI
+            waitedMillis = (frameNanos - firstFrameNanos) / NANOS_PER_MILLI
+            previousFrameNanos = frameNanos
+            if (lastFrameMillis <= SMOOTH_FRAME_MILLIS) break
+        }
+        // animateTo は次のフレームから動き始めるため、その1フレーム分も差し引く
+        val remainingMillis = PAGE_RESIZE_MILLIS - waitedMillis - lastFrameMillis
+        return tween(
+            durationMillis = remainingMillis.toInt().coerceAtLeast(MIN_PAGE_RESIZE_MILLIS),
+            easing = FastOutSlowInEasing,
+        )
     }
 }
 
