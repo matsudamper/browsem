@@ -91,9 +91,6 @@ class WebAppActivity : ComponentActivity() {
             }
 
             BrowserTheme(themeMode = uiState.settings.themeMode) {
-                LaunchedEffect(callbacks) {
-                    callbacks.onScreenReady()
-                }
                 val webAppScreenViewModel: WebAppScreenViewModel = koinViewModel()
                 val screenUiState by webAppScreenViewModel.uiState.collectAsState()
 

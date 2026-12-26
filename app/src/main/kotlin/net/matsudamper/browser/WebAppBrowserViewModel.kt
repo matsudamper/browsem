@@ -52,9 +52,6 @@ internal data class WebAppUiState(
 
     @Stable
     interface Callbacks {
-        /** 画面を表示できる状態になったら呼ぶ。初回だけ起動先を解決してタブを作成する */
-        fun onScreenReady()
-
         /** 別画面へ渡したポップアップが生きている間、開いた元のタブを止めないよう保持し直す */
         fun onRetainOpenersOfLivePopups()
 
@@ -106,13 +103,7 @@ internal class WebAppBrowserViewModel(
         },
     )
 
-    private var isTabCreationStarted = false
-
     private val uiCallbacks = object : WebAppUiState.Callbacks {
-        override fun onScreenReady() {
-            createWebAppTabOnce()
-        }
-
         override fun onRetainOpenersOfLivePopups() {
             browserSessionLifecycleController.retainOpenersOfLivePopups(
                 tabs = browserTabController.tabs,
@@ -184,15 +175,8 @@ internal class WebAppBrowserViewModel(
                     runtime.settings.setEnterpriseRootsEnabled(enableThirdPartyCa)
                 }
         }
-    }
-
-    /**
-     * Activity再生成（フォルダブル開閉等）では ViewModel ごとタブが残るため、タブの作成は一度だけ行う。
-     * タブの破棄は onCleared() で行う。
-     */
-    private fun createWebAppTabOnce() {
-        if (isTabCreationStarted) return
-        isTabCreationStarted = true
+        // Activity再生成（フォルダブル開閉等）では ViewModel ごとタブが残るため、タブの作成はここで一度だけ行う。
+        // タブの破棄は onCleared() で行う。
         viewModelScope.launch {
             webAuthnCompatStartup.awaitReady()
             val migratedLaunchInfo = migrateLegacyShortcut(launchRequest.target)
