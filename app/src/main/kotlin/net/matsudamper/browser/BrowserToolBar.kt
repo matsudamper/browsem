@@ -87,6 +87,7 @@ import net.matsudamper.browser.ui.common.defaultBrowserToolbarColor
 import net.matsudamper.browser.ui.common.resolveBrowserToolbarColors
 import net.matsudamper.browser.ui.common.toArgbHex
 import net.matsudamper.browser.ui.tabs.ProfileSwitcherUiState
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
 
 @Composable
 internal fun BrowserToolBar(
@@ -659,34 +660,6 @@ private fun TabCountButton(
                 }
             }
         },
-    )
-}
-
-sealed class BrowserToolbarTestTags(val id: String) {
-    val testTag: String = "${BrowserToolbarTestTags::class.java.name}#$id"
-
-    class Url(value: String) : BrowserToolbarTestTags(
-        id = "url#$value",
-    )
-
-    object Toolbar : BrowserToolbarTestTags(
-        id = "toolbar",
-    )
-
-    object OpenTabsButton : BrowserToolbarTestTags(
-        id = "open_tabs_button",
-    )
-
-    object MenuButton : BrowserToolbarTestTags(
-        id = "MenuButton",
-    )
-
-    object TranslateButton : BrowserToolbarTestTags(
-        id = "translate_button",
-    )
-
-    object RefreshButton : BrowserToolbarTestTags(
-        id = "refresh_button",
     )
 }
 
