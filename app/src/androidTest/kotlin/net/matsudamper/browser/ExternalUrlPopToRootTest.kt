@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.time.Duration.Companion.seconds
 import net.matsudamper.browser.ui.settings.SettingsScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -59,6 +59,7 @@ private const val TAG = "BrowserTabScreenState"
 
 /** タブ 1 つあたりに、サブフレーム由来の要求で起動確認を出す上限 */
 private const val MAX_SUBFRAME_EXTERNAL_APP_PROMPTS = 3
+private const val TABS_OPENING_RECAPTURE_SKIP_MILLIS = 300L
 
 private val PAGE_ZOOM_STEPS = listOf(20, 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200)
 
@@ -346,6 +347,7 @@ internal class BrowserTabScreenState(
     // ドメイン遷移後も古いプレビューが残らないよう、プレビュー取得済みでも毎回更新する。
     var capturePreviewRequestCount by mutableIntStateOf(0)
         private set
+    private var tabsOpeningCaptureUptimeMillis = 0L
 
     // false の間は captureTabPreview() が早期 return する。状態遷移が想定どおりに進まないと
     // プレビューが永遠に保存されなくなるため、遷移はすべて理由付きでログに残す。
@@ -823,10 +825,10 @@ internal class BrowserTabScreenState(
         dismissContextMenu()
     }
 
-    fun captureTabPreview(geckoView: GeckoView, onCaptured: (() -> Unit)? = null) {
+    fun captureTabPreview(geckoView: GeckoView, onCaptured: ((Bitmap?) -> Unit)? = null) {
         if (!shouldCaptureTabPreview(previewCaptureReady)) {
             Log.d(TAG, "captureTabPreview skipped: previewCaptureReady=false (tabId=${browserTab.tabId} url=$currentPageUrl)")
-            onCaptured?.invoke()
+            onCaptured?.invoke(null)
             return
         }
         Log.d(TAG, "captureTabPreview start (tabId=${browserTab.tabId} url=$currentPageUrl)")
@@ -834,11 +836,11 @@ internal class BrowserTabScreenState(
             { bitmap ->
                 val previewBitmap = bitmap ?: run {
                     Log.w(TAG, "capturePixels returned null bitmap (tabId=${browserTab.tabId})")
-                    onCaptured?.invoke()
+                    onCaptured?.invoke(null)
                     return@accept
                 }
                 // ビットマップ取得済みのため、セッションリリースはこの後でも問題ない
-                onCaptured?.invoke()
+                onCaptured?.invoke(previewBitmap)
                 // coroutineScope はタブ切替ナビゲーション直後に Composable が composition から
                 // 外れるとキャンセルされる。compress〜保存は独立したスコープで完走させる。
                 val tabIdForLog = browserTab.tabId
@@ -882,14 +884,31 @@ internal class BrowserTabScreenState(
             },
             { error ->
                 Log.w(TAG, "capturePixels error (tabId=${browserTab.tabId})", error)
-                onCaptured?.invoke()
+                onCaptured?.invoke(null)
             },
         )
     }
 
-    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView) {
+    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView, onCaptured: ((Bitmap?) -> Unit)?) {
         session.flushSessionState()
-        captureTabPreview(geckoViewRef)
+        if (onCaptured != null) {
+            tabsOpeningCaptureUptimeMillis = SystemClock.uptimeMillis()
+        }
+        captureTabPreview(geckoViewRef, onCaptured)
+    }
+
+    /**
+     * 画面が一時停止したときのプレビュー撮影。
+     * タブ一覧を開いた直後の一時停止では、開く操作で撮った内容と同じになるうえ
+     * 遷移アニメーションと重なって描画が詰まるため省く。
+     */
+    fun captureTabPreviewOnPause(geckoView: GeckoView) {
+        val elapsedMillis = SystemClock.uptimeMillis() - tabsOpeningCaptureUptimeMillis
+        if (elapsedMillis < TABS_OPENING_RECAPTURE_SKIP_MILLIS) {
+            Log.d(TAG, "captureTabPreviewOnPause skipped: captured for tabs opening just before (tabId=${browserTab.tabId})")
+        } else {
+            captureTabPreview(geckoView)
+        }
     }
 
     override fun onCanGoBackChanged(value: Boolean) {

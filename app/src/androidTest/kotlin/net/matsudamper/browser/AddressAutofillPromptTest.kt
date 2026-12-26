@@ -27,6 +27,7 @@ import java.util.concurrent.TimeoutException
 import net.matsudamper.browser.ui.settings.SettingsScreenTestTags
 import net.matsudamper.browser.ui.settings.address.AddressEditScreenTestTags
 import net.matsudamper.browser.ui.settings.address.AddressesScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Rule

@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsSessionToken
 import androidx.compose.foundation.layout.Box
@@ -49,15 +50,14 @@ class MainActivity : ComponentActivity() {
 
     // GeckoRuntime を必要とするため、startupViewModel が準備を終えてから触る。
     private val browserViewModel: BrowserViewModel by viewModel()
+    private val pendingNewTabRequests: PendingNewTabRequestsViewModel by viewModels()
     private var pendingActivityResult: GeckoResult<Intent>? = null
     private var activityDelegateAttached = false
     private val consumedOpenDownloadsRequestIds: MutableSet<String> = mutableSetOf()
-    private val createNewTabChannel = Channel<NewTabRequest>(Channel.UNLIMITED)
     private val openDownloadsChannel = Channel<OpenDownloadsRequest>(Channel.CONFLATED)
 
     // リコンポーズのたびに新しい Flow が生成されチャネルがキャンセルされるのを防ぐため、
     // Composable の外でプロパティとして保持する
-    private val newTabUrlFlow = createNewTabChannel.receiveAsFlow()
     private val openDownloadsFlow = openDownloadsChannel.receiveAsFlow()
 
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
@@ -149,7 +149,12 @@ class MainActivity : ComponentActivity() {
                 dispatchOpenDownloadsIntent(intent)
             }
         }
-        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS) {
+        if (intent.action != DownloadWorker.ACTION_OPEN_DOWNLOADS &&
+            LaunchIntentDeepLinkPolicy.shouldDispatch(
+                isActivityRecreated = savedInstanceState != null,
+                intentFlags = intent.flags,
+            )
+        ) {
             dispatchDeepLinkIntent(intent)
         }
 
@@ -166,7 +171,7 @@ class MainActivity : ComponentActivity() {
                     BrowserApp(
                         uiState = browserUiState,
                         eventHandler = browserViewModel.eventHandler,
-                        newTabUrlFlow = newTabUrlFlow,
+                        newTabUrlFlow = pendingNewTabRequests.requests,
                         openDownloadsFlow = openDownloadsFlow,
                         onOpenDownloadsRequestConsumed = ::markOpenDownloadsIntentConsumed,
                         onRequestDownloadNotificationPermission = {
@@ -214,11 +219,10 @@ class MainActivity : ComponentActivity() {
         dispatchDeepLinkIntent(intent)
     }
 
-    /** VIEW Intent の URL を新規タブ要求として流す。重複判定は [DeepLinkIntentConsumption] に従う */
+    /** VIEW Intent の URL を新規タブ要求として流す */
     private fun dispatchDeepLinkIntent(intent: Intent) {
-        if (DeepLinkIntentConsumption.isConsumed(intent)) return
         val url = ExternalInitialUrlPolicy.sanitize(intent.dataString) ?: return
-        val result = createNewTabChannel.trySend(
+        val result = pendingNewTabRequests.enqueue(
             NewTabRequest(
                 url = url,
                 customTabHandoffToken = intent.getStringExtra(CustomTabHandoffStore.EXTRA_HANDOFF_TOKEN),
@@ -227,9 +231,7 @@ class MainActivity : ComponentActivity() {
         )
         if (result.isFailure) {
             Log.e("MainActivity", "URL の送信に失敗: $url, reason=${result.exceptionOrNull()}")
-            return
         }
-        DeepLinkIntentConsumption.markConsumed(intent)
     }
 
     /**
