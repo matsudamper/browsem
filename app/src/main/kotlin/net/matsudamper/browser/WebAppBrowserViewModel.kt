@@ -1,15 +1,23 @@
 package net.matsudamper.browser
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.net.URI
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.ProfileId
@@ -19,41 +27,121 @@ import net.matsudamper.browser.data.TabRepository
 import net.matsudamper.browser.data.WebAppData
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.data.resolvedBrowserSettings
 import net.matsudamper.browser.data.resolvedHomepageUrl
 import net.matsudamper.browser.feature.media.MediaWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+
+internal data class WebAppUiState(
+    val settings: BrowserSettingsUiState,
+    /** ウェブアプリの唯一のタブ。起動先の解決とタブ作成が終わるまでは null */
+    val tab: Tab?,
+    val callbacks: Callbacks,
+) {
+    data class Tab(
+        val tab: GeckoBrowserTabUiState,
+        val startUrl: String,
+        /** このホストの外へ遷移したらカスタムタブで開く。取り出せない起動 URL では null */
+        val pinnedHost: String?,
+        val launchInfo: WebAppLaunchInfo?,
+        val registeredTitle: String?,
+    )
+
+    @Stable
+    interface Callbacks {
+        /** 別画面へ渡したポップアップが生きている間、開いた元のタブを止めないよう保持し直す */
+        fun onRetainOpenersOfLivePopups()
+
+        fun findTabSecurityInfo(tabId: String): TabSecurityInfo?
+
+        /** window.open の要求をカスタムタブへ渡し、Gecko へ返すセッションを作成する */
+        fun onOpenPopup(uri: String, openerTabId: String): GeckoSession
+    }
+}
 
 internal class WebAppBrowserViewModel(
-    launchRequest: WebAppLaunchRequest,
+    private val launchRequest: WebAppLaunchRequest,
     tabRepository: TabRepository,
     private val webAppRepository: WebAppRepository,
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
-    runtime: GeckoRuntime,
+    private val webAuthnCompatStartup: WebAuthnCompatStartup,
+    pageServices: BrowserTabPageServices,
+    private val runtime: GeckoRuntime,
     private val mediaWebExtension: MediaWebExtension,
     private val pageTranslationWebExtension: PageTranslationWebExtension,
     private val translatorApiWebExtension: TranslatorApiWebExtension,
     applicationScope: CoroutineScope,
     private val backgroundSessionSuspender: BackgroundSessionSuspender,
 ) : ViewModel() {
-    val browserTabController = BrowserTabController(
+    private val browserTabController = BrowserTabController(
         tabRepository = tabRepository,
         tabGroupRepository = null,
         profileRepository = null,
         isSinglePage = true,
         persistenceScope = applicationScope,
     )
-    val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
+    private val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
+    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(
+        sessionLifecycleController = browserSessionLifecycleController,
+        pageServices = pageServices,
+    )
 
     private val webAppTabFlow = MutableStateFlow<WebAppTab?>(null)
 
-    /** ウェブアプリの唯一のタブ。起動先の解決とタブ作成が終わるまでは null */
-    val webAppTab: StateFlow<WebAppTab?> = webAppTabFlow.asStateFlow()
-
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
+
+    private val windowOpenCustomTabLauncher = WindowOpenCustomTabLauncher(
+        browserTabController = browserTabController,
+        browserSessionLifecycleController = browserSessionLifecycleController,
+        startCustomTab = { handoffToken ->
+            eventHandler.trySend { it.startCustomTabForWindowOpen(handoffToken) }
+        },
+    )
+
+    private val uiCallbacks = object : WebAppUiState.Callbacks {
+        override fun onRetainOpenersOfLivePopups() {
+            browserSessionLifecycleController.retainOpenersOfLivePopups(
+                tabs = browserTabController.tabs,
+                selectedTabId = browserTabController.selectedTabId,
+            )
+        }
+
+        override fun findTabSecurityInfo(tabId: String): TabSecurityInfo? {
+            return browserTabController.findTab(tabId)?.securityInfo
+        }
+
+        override fun onOpenPopup(uri: String, openerTabId: String): GeckoSession {
+            return windowOpenCustomTabLauncher.open(uri = uri, openerTabId = openerTabId)
+        }
+    }
+
+    val uiState: StateFlow<WebAppUiState?> = combine(
+        settingsRepository.settings,
+        webAppTabFlow,
+    ) { settings, webAppTab ->
+        WebAppUiState(
+            settings = settings.resolvedBrowserSettings().toBrowserSettingsUiState(),
+            tab = webAppTab?.let { tab ->
+                WebAppUiState.Tab(
+                    tab = tabUiStateOwner.resolve(tab.browserTab),
+                    startUrl = tab.startUrl,
+                    pinnedHost = runCatching { URI(tab.startUrl).host }.getOrNull(),
+                    launchInfo = tab.launchInfo,
+                    registeredTitle = tab.registeredTitle,
+                )
+            },
+            callbacks = uiCallbacks,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null,
+    )
 
     init {
         browserTabController.onTabListChanged = {
@@ -79,9 +167,18 @@ internal class WebAppBrowserViewModel(
             browserTabController = browserTabController,
             lifecycleController = browserSessionLifecycleController,
         )
+        viewModelScope.launch {
+            settingsRepository.settings
+                .map { it.enableThirdPartyCa }
+                .distinctUntilChanged()
+                .collect { enableThirdPartyCa ->
+                    runtime.settings.setEnterpriseRootsEnabled(enableThirdPartyCa)
+                }
+        }
         // Activity再生成（フォルダブル開閉等）では ViewModel ごとタブが残るため、タブの作成はここで一度だけ行う。
         // タブの破棄は onCleared() で行う。
         viewModelScope.launch {
+            webAuthnCompatStartup.awaitReady()
             val migratedLaunchInfo = migrateLegacyShortcut(launchRequest.target)
             if (migratedLaunchInfo == null) {
                 webAppTabFlow.value = createWebAppTab(launchRequest)
@@ -113,6 +210,11 @@ internal class WebAppBrowserViewModel(
                 snapshotFlow { tab.sessionState }.collect { sessionState ->
                     webAppRepository.saveSessionState(webAppId, sessionState)
                 }
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { tab.currentUrl }.collectLatest { currentUrl ->
+                fetchHighQualityFavicon(tab, currentUrl)
             }
         }
         val registeredWebApp = webAppId?.let { id -> webAppRepository.getWebApp(id) }
@@ -222,7 +324,36 @@ internal class WebAppBrowserViewModel(
         return if (isRegistered) profileId else ProfileId.DEFAULT
     }
 
+    /**
+     * HomeScreenIconFetcher を用いてページの高品質アイコンを取得し、BrowserTab に保存する。
+     * GeckoView が提供する 16x16 favicon や、<origin>/favicon.ico が 404 を返すサイトでも
+     * apple-touch-icon や Web App Manifest 由来の大きなアイコンを取得できる。
+     *
+     * ただしセッションが既に favicon を持っている場合は上書きしない。
+     * HomeScreenIconFetcher は Gecko セッション外の HttpURLConnection で取得するため、
+     * 認証ページが未認証リクエストをログイン/ランディングページへリダイレクトすると
+     * 無関係なアイコンを掴む恐れがある。あくまで favicon が無い場合のフォールバックに留める。
+     */
+    private suspend fun fetchHighQualityFavicon(browserTab: BrowserTab, pageUrl: String) {
+        if (pageUrl.isBlank()) return
+        if (browserTab.faviconBitmap != null) return
+        val fetched = try {
+            HomeScreenIconFetcher.fetchIcon(pageUrl = pageUrl, webAppManifestJson = null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return
+        // fetch 中にセッション側が favicon を設定した場合も上書きしない
+        if (browserTab.currentUrl == pageUrl && browserTab.faviconBitmap == null) {
+            browserTab.faviconBitmap = fetched
+        }
+    }
+
     interface Event {
+        /** [handoffToken] を載せて、window.open の子を表示するカスタムタブを起動する */
+        fun startCustomTabForWindowOpen(handoffToken: String)
+
         /**
          * 旧形式から移行したので、新しい起動 URI のタスクで開き直す。
          * documentLaunchMode はタスクを起動 URI で照合するため、旧 URI のタスクのままだと
@@ -256,7 +387,7 @@ internal data class WebAppLaunchRequest(
     val restoresSession: Boolean,
 )
 
-internal data class WebAppTab(
+private data class WebAppTab(
     val browserTab: BrowserTab,
     val startUrl: String,
     val launchInfo: WebAppLaunchInfo?,

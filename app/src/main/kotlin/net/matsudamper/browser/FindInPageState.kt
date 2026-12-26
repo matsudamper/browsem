@@ -22,7 +22,7 @@ private enum class FindInPageMode {
  */
 @Stable
 internal class FindInPageState(
-    private val findInPageWebExtension: FindInPageWebExtension,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val session: () -> GeckoSession,
 ) {
     private var mode by mutableStateOf(FindInPageMode.Closed)
@@ -51,7 +51,7 @@ internal class FindInPageState(
         val previousMode = mode
         mode = FindInPageMode.Closed
         if (previousMode == FindInPageMode.Regex) {
-            findInPageWebExtension.clear(session())
+            pageCallbacks.onFindInPageClear()
         } else {
             session().finder.clear()
         }
@@ -67,7 +67,7 @@ internal class FindInPageState(
         if (newQuery.isEmpty()) {
             clearMatches()
         } else if (isRegex) {
-            findInPageWebExtension.search(session(), newQuery, isRegex = true)
+            pageCallbacks.onFindInPageSearch(newQuery, isRegex = true)
         } else {
             findWithFinder(newQuery, 0)
         }
@@ -76,7 +76,7 @@ internal class FindInPageState(
     fun findNext() {
         if (query.isEmpty()) return
         if (isRegex) {
-            findInPageWebExtension.findNext(session())
+            pageCallbacks.onFindInPageNext()
         } else {
             findWithFinder(query, 0)
         }
@@ -85,7 +85,7 @@ internal class FindInPageState(
     fun findPrevious() {
         if (query.isEmpty()) return
         if (isRegex) {
-            findInPageWebExtension.findPrevious(session())
+            pageCallbacks.onFindInPagePrevious()
         } else {
             findWithFinder(query, GeckoSession.FINDER_FIND_BACKWARDS)
         }
@@ -98,9 +98,9 @@ internal class FindInPageState(
         if (query.isEmpty()) return
         if (newMode == FindInPageMode.Regex) {
             session().finder.clear()
-            findInPageWebExtension.search(session(), query, isRegex = true)
+            pageCallbacks.onFindInPageSearch(query, isRegex = true)
         } else {
-            findInPageWebExtension.clear(session())
+            pageCallbacks.onFindInPageClear()
             findWithFinder(query, 0)
         }
     }
@@ -113,7 +113,7 @@ internal class FindInPageState(
 
     private fun clearMatches() {
         if (isRegex) {
-            findInPageWebExtension.clear(session())
+            pageCallbacks.onFindInPageClear()
         } else {
             session().finder.clear()
         }
