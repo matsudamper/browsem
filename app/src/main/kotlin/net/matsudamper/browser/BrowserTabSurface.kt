@@ -345,19 +345,11 @@ internal fun UrlSuggestionList(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            IconButton(
+        if (currentPageUrl.isBlank()) {
+            UrlSuggestionCloseButton(
                 onClick = onCloseClick,
-                modifier = Modifier.testTag(BrowserTabSurfaceTestTags.UrlSuggestionCloseButton.testTag),
-            ) {
-                Icon(
-                    painter = painterResource(ResourcesR.drawable.close_24dp),
-                    contentDescription = "閉じる",
-                )
-            }
+                modifier = Modifier.align(Alignment.End),
+            )
         }
         UrlSuggestionLazyList(
             currentPageUrl = currentPageUrl,
@@ -370,9 +362,26 @@ internal fun UrlSuggestionList(
             onRestoreCurrentUrl = onRestoreCurrentUrl,
             clipboardUrl = clipboardUrl,
             onClipboardUrlClick = onClipboardUrlClick,
+            onCloseClick = onCloseClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false),
+        )
+    }
+}
+
+@Composable
+private fun UrlSuggestionCloseButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.testTag(BrowserTabSurfaceTestTags.UrlSuggestionCloseButton.testTag),
+    ) {
+        Icon(
+            painter = painterResource(ResourcesR.drawable.close_24dp),
+            contentDescription = "閉じる",
         )
     }
 }
@@ -389,6 +398,7 @@ private fun UrlSuggestionLazyList(
     onRestoreCurrentUrl: () -> Unit,
     clipboardUrl: String?,
     onClipboardUrlClick: (String) -> Unit,
+    onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hasHistorySuggestions = historySuggestions.isNotEmpty()
@@ -401,6 +411,7 @@ private fun UrlSuggestionLazyList(
                     currentPageUrl = currentPageUrl,
                     onCopyCurrentUrl = onCopyCurrentUrl,
                     onRestoreCurrentUrl = onRestoreCurrentUrl,
+                    onCloseClick = onCloseClick,
                 )
                 if (clipboardUrl != null || hasHistorySuggestions || hasWebSuggestions) {
                     HorizontalDivider()
@@ -534,31 +545,37 @@ private fun CurrentPageUrlListItem(
     currentPageUrl: String,
     onCopyCurrentUrl: () -> Unit,
     onRestoreCurrentUrl: () -> Unit,
+    onCloseClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(BrowserTabSurfaceTestTags.CurrentUrlActions.testTag),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "今のURL",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = currentPageUrl,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(BrowserTabSurfaceTestTags.CurrentUrlText.testTag),
+                    text = "今のURL",
+                    style = MaterialTheme.typography.bodyLarge,
                 )
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Text(
+                        text = currentPageUrl,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(BrowserTabSurfaceTestTags.CurrentUrlText.testTag),
+                    )
+                }
             }
+            UrlSuggestionCloseButton(onClick = onCloseClick)
         }
         CurrentPageUrlActionRow(
             text = "URLバーに戻す",
@@ -613,6 +630,7 @@ private fun PreviewCurrentPageUrlListItemLight() {
                 currentPageUrl = "https://example.com/very/long/path?query=value",
                 onCopyCurrentUrl = {},
                 onRestoreCurrentUrl = {},
+                onCloseClick = {},
             )
         }
     }
@@ -627,6 +645,7 @@ private fun PreviewCurrentPageUrlListItemDark() {
                 currentPageUrl = "https://example.com/very/long/path?query=value",
                 onCopyCurrentUrl = {},
                 onRestoreCurrentUrl = {},
+                onCloseClick = {},
             )
         }
     }
