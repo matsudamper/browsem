@@ -69,20 +69,12 @@ internal fun BackupProgressNavContent(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRepository.MIME_TYPE),
     ) { uri ->
-        if (uri != null) {
-            backupViewModel.startWithUri(uri)
-        } else {
-            navActions.pop()
-        }
+        backupUiState.callbacks.onFileSelected(uri)
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) {
-            backupViewModel.startWithUri(uri)
-        } else {
-            navActions.pop()
-        }
+        backupUiState.callbacks.onFileSelected(uri)
     }
 
     LaunchedEffect(backupViewModel) {

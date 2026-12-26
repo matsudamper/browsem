@@ -66,10 +66,11 @@ internal fun SiteSettingsNavContent(
         )
     }
     val siteSettingsViewModel: SiteSettingsScreenViewModel = koinViewModel { parametersOf(params) }
+    val siteSettingsUiState by siteSettingsViewModel.uiState.collectAsState()
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
-        siteSettingsViewModel.onLocationPermissionResult(results.values.any { it })
+        siteSettingsUiState.callbacks.onLocationPermissionResult(results.values.any { it })
     }
     LaunchedEffect(siteSettingsViewModel) {
         siteSettingsViewModel.eventHandler.receiveAsFlow().collect { handler ->
@@ -95,7 +96,6 @@ internal fun SiteSettingsNavContent(
             })
         }
     }
-    val siteSettingsUiState by siteSettingsViewModel.uiState.collectAsState()
     SiteSettingsScreen(
         uiState = siteSettingsUiState,
         onBack = { navActions.pop() },

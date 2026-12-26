@@ -41,6 +41,14 @@ internal class BackupProgressViewModel(
         override fun onRestart() {
             eventHandler.trySend { it.onRestartApp() }
         }
+
+        override fun onFileSelected(uri: Uri?) {
+            if (uri == null) {
+                eventHandler.trySend { it.onNavigateBack() }
+            } else {
+                startWithUri(uri)
+            }
+        }
     }
 
     val uiState: StateFlow<BackupProgressUiState> = MutableStateFlow(
@@ -66,7 +74,7 @@ internal class BackupProgressViewModel(
      * ファイルピッカーで取得した URI を渡してバックアップ処理を開始する。
      * WaitingForFile 以外のフェーズで呼ばれた場合は多重起動を防ぐため無視する。
      */
-    fun startWithUri(uri: Uri) {
+    private fun startWithUri(uri: Uri) {
         if (mutablePhaseFlow.value !is BackupProgressUiState.Phase.WaitingForFile) return
         mutablePhaseFlow.update { BackupProgressUiState.Phase.InProgress(message = "準備中…", fraction = 0f) }
         viewModelScope.launch {
