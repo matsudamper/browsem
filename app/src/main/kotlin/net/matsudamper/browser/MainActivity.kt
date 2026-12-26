@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsSessionToken
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private val pageTranslationWebExtension: PageTranslationWebExtension by inject()
     private val translatorApiWebExtension: TranslatorApiWebExtension by inject()
     private val browserViewModel: BrowserViewModel by viewModel()
+    private val pendingNewTabRequests: PendingNewTabRequestsViewModel by viewModels()
     private lateinit var extensionInstaller: WebExtensionInstaller
     private var pendingActivityResult: GeckoResult<Intent>? = null
     private var geckoInitialized by mutableStateOf(false)
@@ -76,12 +78,10 @@ class MainActivity : ComponentActivity() {
     private var webExtensionWarmUpInProgress = false
     private var webExtensionWarmUpRetryCount = 0
     private val consumedOpenDownloadsRequestIds: MutableSet<String> = mutableSetOf()
-    private val createNewTabChannel = Channel<NewTabRequest>(Channel.UNLIMITED)
     private val openDownloadsChannel = Channel<OpenDownloadsRequest>(Channel.CONFLATED)
 
     // リコンポーズのたびに新しい Flow が生成されチャネルがキャンセルされるのを防ぐため、
     // Composable の外でプロパティとして保持する
-    private val newTabUrlFlow = createNewTabChannel.receiveAsFlow()
     private val openDownloadsFlow = openDownloadsChannel.receiveAsFlow()
 
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
                 if (geckoInitialized) {
                     BrowserApp(
                         viewModel = browserViewModel,
-                        newTabUrlFlow = newTabUrlFlow,
+                        newTabUrlFlow = pendingNewTabRequests.requests,
                         openDownloadsFlow = openDownloadsFlow,
                         onOpenDownloadsRequestConsumed = ::markOpenDownloadsIntentConsumed,
                         onInstallExtensionRequest = { pageUrl ->
@@ -380,7 +380,7 @@ class MainActivity : ComponentActivity() {
         val url = ExternalInitialUrlPolicy.sanitize(intent.dataString) ?: return
         val handoff = consumeCustomTabHandoff(intent)
         releaseClosedHandoffSession(handoff)
-        val result = createNewTabChannel.trySend(
+        val result = pendingNewTabRequests.enqueue(
             NewTabRequest(
                 url = url,
                 handedOffSession = handoff?.session?.takeIf { it.isOpen },
