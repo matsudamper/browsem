@@ -25,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,48 +34,23 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import net.matsudamper.browser.data.SettingsRepository
-import net.matsudamper.browser.data.resolvedExtensionsEnabled
-import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
-import net.matsudamper.browser.feature.webauthncompat.WebAuthnCompatInstallState
-import net.matsudamper.browser.feature.webauthncompat.WebAuthnCompatWebExtension
-import net.matsudamper.browser.translate.PageTranslationWebExtension
-import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.WebExtension
 
 class MainActivity : ComponentActivity() {
 
-    private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
-    private lateinit var runtime: GeckoRuntime
-    private val settingsRepository: SettingsRepository by inject()
-    private val applicationScope: CoroutineScope by inject()
+    private val startupViewModel: MainStartupViewModel by viewModel()
 
-    @Volatile
-    private var extensionsGloballyEnabled: Boolean = true
-    private val extensionRuntimeCoordinator: ExtensionRuntimeCoordinator by inject()
-    private val webExtensionActionController: WebExtensionActionController by inject()
-    private val webAuthnCompatWebExtension: WebAuthnCompatWebExtension by inject()
-    private val pageTranslationWebExtension: PageTranslationWebExtension by inject()
-    private val translatorApiWebExtension: TranslatorApiWebExtension by inject()
+    // GeckoRuntime を必要とするため、startupViewModel が準備を終えてから触る。
     private val browserViewModel: BrowserViewModel by viewModel()
-    private lateinit var extensionInstaller: WebExtensionInstaller
     private var pendingActivityResult: GeckoResult<Intent>? = null
-    private var geckoInitialized by mutableStateOf(false)
-    private var geckoInitializationInProgress = false
-    private var webAuthnCompatInstallRetryCount = 0
-    private var webExtensionWarmUpCompleted = false
-    private var webExtensionWarmUpInProgress = false
-    private var webExtensionWarmUpRetryCount = 0
+    private var activityDelegateAttached = false
     private val consumedOpenDownloadsRequestIds: MutableSet<String> = mutableSetOf()
     private val createNewTabChannel = Channel<NewTabRequest>(Channel.UNLIMITED)
     private val openDownloadsChannel = Channel<OpenDownloadsRequest>(Channel.CONFLATED)
@@ -146,13 +120,13 @@ class MainActivity : ComponentActivity() {
         hostsBrowserContent = true
         registerSystemNavigationObserverIfAvailable()
 
-        // 構成変更後は ViewModel が生存し GeckoRuntime も既に生成済み。
-        // geckoInitialized=false のまま初回フレームを描くと BrowserApp が
-        // composition に乗らず、rememberNavBackStack の saveable 復元キーが
-        // ずれて別タブが表示されることがある。
-        // ViewModel は GeckoRuntime を必要とするため、初期化済みかどうかで判定する。
-        if (savedInstanceState != null && geckoRuntimeInitializer.isInitialized && browserViewModel.uiState.value?.tabsRestored == true) {
-            initializeGeckoRuntime()
+        lifecycleScope.launch {
+            startupViewModel.uiState.first { it.browserVisible }
+            if (isFinishing || isDestroyed) return@launch
+            val callbacks = browserViewModel.uiState.filterNotNull().first().callbacks
+            if (isFinishing || isDestroyed) return@launch
+            callbacks.onAttachActivityDelegate(activityDelegate)
+            activityDelegateAttached = true
         }
 
         // GeckoRuntime に依存しない Intent 処理を先に実行する。
@@ -180,14 +154,14 @@ class MainActivity : ComponentActivity() {
         }
 
         // GeckoRuntime の初期化より先に UI を描画し、スプラッシュ画面でのフリーズを防ぐ。
-        // geckoInitialized が true になるまではローディング表示を出す。
         setContent {
+            val startupUiState by startupViewModel.uiState.collectAsState()
             Box(
                 modifier = Modifier.semantics {
                     testTagsAsResourceId = true
                 },
             ) {
-                if (geckoInitialized) {
+                if (startupUiState.browserVisible) {
                     val browserUiState by browserViewModel.uiState.collectAsState()
                     BrowserApp(
                         uiState = browserUiState,
@@ -195,29 +169,15 @@ class MainActivity : ComponentActivity() {
                         newTabUrlFlow = newTabUrlFlow,
                         openDownloadsFlow = openDownloadsFlow,
                         onOpenDownloadsRequestConsumed = ::markOpenDownloadsIntentConsumed,
-                        onInstallExtensionRequest = { pageUrl ->
-                            extensionInstaller.installFromCurrentPage(pageUrl)
-                        },
                         onRequestDownloadNotificationPermission = {
                             requestDownloadNotificationPermission()
                         },
                     )
-                    extensionInstaller.installPromptState?.let { prompt ->
-                        InstallPromptDialog(
-                            prompt = prompt,
-                            resolveInstallPrompt = extensionInstaller::resolveInstallPrompt,
-                        )
-                    }
-                    extensionInstaller.permissionPromptState?.let { prompt ->
-                        PermissionPromptDialog(
-                            prompt = prompt,
-                            resolvePermissionPrompt = extensionInstaller::resolvePermissionPrompt,
-                        )
-                    }
-                    extensionInstaller.installFailureMessage?.let { message ->
-                        InstallFailureDialog(
-                            message = message,
-                            onDismiss = extensionInstaller::dismissInstallFailure,
+                    val currentBrowserUiState = browserUiState
+                    if (currentBrowserUiState != null) {
+                        ExtensionInstallDialogs(
+                            uiState = currentBrowserUiState.extensionInstall,
+                            callbacks = currentBrowserUiState.callbacks,
                         )
                     }
                 } else {
@@ -233,131 +193,11 @@ class MainActivity : ComponentActivity() {
 
         // 最初のフレーム描画後に GeckoRuntime を初期化する。
         // これによりスプラッシュが解除されてからブロッキングの可能性がある処理が走る。
-        // 構成変更後は上で初期化済みなので、ここでは走らせない。
-        if (!geckoInitialized) {
-            window.decorView.post {
-                if (!isFinishing && !isDestroyed && !geckoInitialized) {
-                    initializeGeckoRuntime()
-                }
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                startupViewModel.uiState.value.callbacks.onFirstFrameDrawn()
             }
         }
-    }
-
-    private fun initializeGeckoRuntime() {
-        if (geckoInitialized || geckoInitializationInProgress) {
-            return
-        }
-        geckoInitializationInProgress = true
-        // GeckoRuntime の生成は設定値の読み出しを伴うため、メインスレッドをブロックせずに待つ。
-        lifecycleScope.launch {
-            runtime = geckoRuntimeInitializer.initialize()
-            if (isFinishing || isDestroyed) {
-                geckoInitializationInProgress = false
-                return@launch
-            }
-            observeExtensionsGloballyEnabled()
-            setUpGeckoRuntimeDelegates()
-        }
-    }
-
-    /** 拡張機能の delegate 登録はコールバック内で同期的に行うため、設定値を先に読んで保持する。 */
-    private suspend fun observeExtensionsGloballyEnabled() {
-        extensionsGloballyEnabled = settingsRepository.settings.first().resolvedExtensionsEnabled()
-        lifecycleScope.launch {
-            settingsRepository.settings.collect { settings ->
-                extensionsGloballyEnabled = settings.resolvedExtensionsEnabled()
-            }
-        }
-    }
-
-    private fun setUpGeckoRuntimeDelegates() {
-        if (!::extensionInstaller.isInitialized) {
-            extensionInstaller = WebExtensionInstaller(
-                runtime = runtime,
-                onExtensionReady = ::onExtensionReady,
-            )
-
-            runtime.setActivityDelegate(activityDelegate)
-            runtime.settings.setExtensionsWebAPIEnabled(true)
-            runtime.webExtensionController.setPromptDelegate(extensionInstaller.promptDelegate)
-            runtime.webExtensionController.setAddonManagerDelegate(extensionInstaller.addonManagerDelegate)
-            // 拡張プロセスのクラッシュ閾値超過時に spawning を再有効化するための delegate。
-            // これがないと一度プロセスがダウンすると webRequest 系 API が永続的に死んだままになる。
-            runtime.webExtensionController.setExtensionProcessDelegate(
-                extensionInstaller.extensionProcessDelegate,
-            )
-            warmUpWebExtensionController()
-            extensionRuntimeCoordinator.setOnExtensionReady(::setupDelegatesForExtension)
-        }
-
-        awaitWebAuthnCompatInstallation(webAuthnCompatWebExtension.install(runtime))
-    }
-
-    private fun awaitWebAuthnCompatInstallation(result: GeckoResult<WebExtension>) {
-        when (val state = webAuthnCompatWebExtension.installationState()) {
-            WebAuthnCompatInstallState.Installed -> completeGeckoInitialization()
-
-            WebAuthnCompatInstallState.Pending -> {
-                result.accept(
-                    { completeGeckoInitialization() },
-                    { error -> handleWebAuthnCompatInstallFailure(error) },
-                )
-            }
-
-            is WebAuthnCompatInstallState.Failed -> handleWebAuthnCompatInstallFailure(state.error)
-        }
-    }
-
-    private fun completeGeckoInitialization() {
-        geckoInitializationInProgress = false
-        if (isFinishing || isDestroyed) return
-        webAuthnCompatInstallRetryCount = 0
-        geckoInitialized = true
-    }
-
-    private fun handleWebAuthnCompatInstallFailure(error: Throwable?) {
-        geckoInitializationInProgress = false
-        webAuthnCompatInstallRetryCount++
-        Log.e(
-            "MainActivity",
-            "WebAuthn 互換拡張機能のインストールに失敗: $webAuthnCompatInstallRetryCount/$MAX_WEBAUTHN_COMPAT_INSTALL_RETRIES",
-            error,
-        )
-        if (isFinishing || isDestroyed) return
-        if (webAuthnCompatInstallRetryCount >= MAX_WEBAUTHN_COMPAT_INSTALL_RETRIES) {
-            Log.e("MainActivity", "WebAuthn 互換拡張機能のインストール再試行を終了。拡張なしで起動する")
-            completeGeckoInitialization()
-            return
-        }
-        window.decorView.postDelayed(
-            {
-                if (!isFinishing && !isDestroyed && !geckoInitialized && !geckoInitializationInProgress) {
-                    geckoInitializationInProgress = true
-                    awaitWebAuthnCompatInstallation(webAuthnCompatWebExtension.retryInstall(runtime))
-                }
-            },
-            WEBAUTHN_COMPAT_INSTALL_RETRY_DELAY_MS,
-        )
-    }
-
-    private fun onExtensionReady(extension: WebExtension) {
-        applyExtensionAvailability(listOf(extension))
-    }
-
-    /**
-     * 拡張機能が利用可能になった時点で delegate を張らないと chrome.tabs.create などのリスナーが
-     * 不在になるため、事前に読んだ設定値を使って同期的に登録する。
-     */
-    private fun applyExtensionAvailability(extensions: List<WebExtension>) {
-        if (extensionsGloballyEnabled) {
-            extensions.forEach { extension -> setupDelegatesForExtension(extension) }
-            return
-        }
-        ExtensionGlobalController.applyGlobalEnabled(
-            runtime = runtime,
-            extensions = extensions,
-            globallyEnabled = false,
-        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -378,13 +218,10 @@ class MainActivity : ComponentActivity() {
     private fun dispatchDeepLinkIntent(intent: Intent) {
         if (DeepLinkIntentConsumption.isConsumed(intent)) return
         val url = ExternalInitialUrlPolicy.sanitize(intent.dataString) ?: return
-        val handoff = consumeCustomTabHandoff(intent)
-        releaseClosedHandoffSession(handoff)
         val result = createNewTabChannel.trySend(
             NewTabRequest(
                 url = url,
-                handedOffSession = handoff?.session?.takeIf { it.isOpen },
-                sessionState = handoff?.sessionState,
+                customTabHandoffToken = intent.getStringExtra(CustomTabHandoffStore.EXTRA_HANDOFF_TOKEN),
                 referrerUrl = intent.getStringExtra(CustomTabActivity.EXTRA_NEW_TAB_REFERRER_URL),
             ),
         )
@@ -393,25 +230,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         DeepLinkIntentConsumption.markConsumed(intent)
-    }
-
-    /**
-     * 閉じたセッションはタブに載らず破棄も通知されないため、拡張機能の登録だけを手放す。
-     */
-    private fun releaseClosedHandoffSession(handoff: CustomTabHandoffStore.Handoff?) {
-        val session = handoff?.session ?: return
-        if (session.isOpen) return
-        pageTranslationWebExtension.unregisterSession(session)
-        translatorApiWebExtension.unregisterSession(session)
-    }
-
-    /**
-     * カスタムタブからの「ブラウザで開く」遷移であれば、預けられた GeckoSession を取り出す。
-     * トークンは一度のみ消費され、構成変更後の再 onCreate では null（重複生成は URL 重複判定で防止）。
-     */
-    private fun consumeCustomTabHandoff(intent: Intent): CustomTabHandoffStore.Handoff? {
-        val token = intent.getStringExtra(CustomTabHandoffStore.EXTRA_HANDOFF_TOKEN) ?: return null
-        return CustomTabHandoffStore.consume(token)
     }
 
     /**
@@ -480,28 +298,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::extensionInstaller.isInitialized) {
-            warmUpWebExtensionController()
+        if (startupViewModel.uiState.value.browserVisible) {
+            browserViewModel.uiState.value?.callbacks?.onScreenResumed()
         }
     }
 
     override fun onDestroy() {
         unregisterSystemNavigationObserverIfNeeded()
-        if (hostsBrowserContent && isFinishing && geckoRuntimeInitializer.isInitialized) {
-            // メインスレッドを塞がないよう、Activity より長く生きるスコープで待つ
-            applicationScope.launch {
-                runCatching {
-                    browserViewModel.uiState.value?.callbacks?.onCleanupSelectedExternalTabOnActivityFinish()
-                }.onFailure { error ->
-                    Log.e("MainActivity", "外部タブの終了クリーンアップに失敗", error)
-                }
-            }
+        val browserCallbacks = if (startupViewModel.uiState.value.browserVisible) {
+            browserViewModel.uiState.value?.callbacks
+        } else {
+            null
         }
-        if (::extensionInstaller.isInitialized) {
-            extensionInstaller.cleanup()
-        }
-        if (isFinishing && ::extensionInstaller.isInitialized) {
-            extensionRuntimeCoordinator.clearOnExtensionReady()
+        if (hostsBrowserContent && isFinishing) {
+            browserCallbacks?.onScreenFinishing()
         }
         pendingActivityResult?.completeExceptionally(
             CancellationException("Activity was destroyed before Gecko activity completed."),
@@ -511,100 +321,13 @@ class MainActivity : ComponentActivity() {
             CancellationException("Activity was destroyed before download notification permission completed."),
         )
         pendingDownloadNotificationPermissionDeferred = null
-        if (::extensionInstaller.isInitialized && runtime.getActivityDelegate() === activityDelegate) {
-            runtime.setActivityDelegate(null)
+        if (activityDelegateAttached) {
+            browserCallbacks?.onDetachActivityDelegate(activityDelegate)
         }
-        if (::extensionInstaller.isInitialized &&
-            runtime.webExtensionController.getPromptDelegate() === extensionInstaller.promptDelegate
-        ) {
-            runtime.webExtensionController.setPromptDelegate(null)
-        }
-        // setAddonManagerDelegate / setExtensionProcessDelegate には getter が公開されておらず、
-        // promptDelegate のように所有者チェックを行えない。構成変更時に旧 MainActivity が
-        // 解除すると新 MainActivity が登録した delegate まで外れてしまうため、ここでは
-        // 解除しない。次の onCreate で必ず上書き登録される。WebExtensionInstaller は
-        // MainActivity を参照していないので Activity リークは発生しない。
         super.onDestroy()
     }
 
-    private fun warmUpWebExtensionController() {
-        if (webExtensionWarmUpCompleted || webExtensionWarmUpInProgress) {
-            return
-        }
-        webExtensionWarmUpInProgress = true
-        runtime.webExtensionController.list().accept(
-            { extensions ->
-                webExtensionWarmUpInProgress = false
-                webExtensionWarmUpCompleted = true
-                // 起動時点ですでにインストール済みの拡張機能にも delegate を設定する。
-                applyExtensionAvailability(extensions.orEmpty())
-            },
-            {
-                webExtensionWarmUpInProgress = false
-                webExtensionWarmUpRetryCount++
-                if (!isFinishing && !isDestroyed && webExtensionWarmUpRetryCount < MAX_WARMUP_RETRIES) {
-                    window.decorView.postDelayed(
-                        { warmUpWebExtensionController() },
-                        1200L,
-                    )
-                } else if (webExtensionWarmUpRetryCount >= MAX_WARMUP_RETRIES) {
-                    Log.w("MainActivity", "WebExtension warmup を ${MAX_WARMUP_RETRIES}回リトライしても失敗")
-                }
-            },
-        )
-    }
-
-    /**
-     * 拡張機能 (主に AdGuard 等のユーザーインストール拡張) が ready になったタイミングで
-     * 必要な runtime-level delegate を登録する。
-     * `setTabDelegate` を設定しないと AdGuard の "フィルタリングログ" 等の chrome.tabs.create
-     * 呼び出しが GeckoView:WebExtension:NewTab のリスナー不在で失敗し、拡張機能内部の
-     * 多くの処理がフェイルする（結果として webRequest blocking もスキップされる）。
-     */
-    private fun setupDelegatesForExtension(extension: WebExtension) {
-        // ビルトイン拡張機能 (ThemeColor/Media/FindInPage/MockLocation) は session-level の
-        // MessageDelegate で完結する設計のため runtime-level delegate は不要。
-        if (extension.isBuiltIn) return
-        webExtensionActionController.attachExtension(extension)
-        extension.setTabDelegate(
-            object : WebExtension.TabDelegate {
-                override fun onNewTab(
-                    source: WebExtension,
-                    details: WebExtension.CreateTabDetails,
-                ): GeckoResult<GeckoSession> {
-                    val url = details.url ?: "about:blank"
-                    val active = details.active != false
-                    val result = GeckoResult<GeckoSession>()
-                    lifecycleScope.launch {
-                        try {
-                            result.complete(createExtensionRequestedTab(url, active))
-                        } catch (e: Throwable) {
-                            result.completeExceptionally(e)
-                        }
-                    }
-                    return result
-                }
-
-                override fun onOpenOptionsPage(source: WebExtension) {
-                    val optionsPageUrl = source.metaData.optionsPageUrl
-                    if (optionsPageUrl.isNullOrBlank()) return
-                    lifecycleScope.launch {
-                        createExtensionRequestedTab(optionsPageUrl, active = true)
-                    }
-                }
-            },
-        )
-    }
-
-    private suspend fun createExtensionRequestedTab(url: String, active: Boolean): GeckoSession {
-        return browserViewModel.uiState.filterNotNull().first()
-            .callbacks.onCreateExtensionRequestedTab(url = url, active = active)
-    }
-
     companion object {
-        private const val MAX_WARMUP_RETRIES = 5
-        private const val MAX_WEBAUTHN_COMPAT_INSTALL_RETRIES = 5
-        private const val WEBAUTHN_COMPAT_INSTALL_RETRY_DELAY_MS = 1200L
         private const val EXTRA_CUSTOM_TABS_SESSION = "android.support.customtabs.extra.SESSION"
         private const val EXTRA_CUSTOM_TABS_SESSION_ID = "androidx.browser.customtabs.extra.SESSION_ID"
 
@@ -658,7 +381,9 @@ class MainActivity : ComponentActivity() {
         val callback = OnBackInvokedCallback {
             lifecycleScope.launch {
                 runCatching {
-                    browserViewModel.uiState.value?.callbacks?.onCleanupSelectedExternalTabOnActivityFinish()
+                    if (startupViewModel.uiState.value.browserVisible) {
+                        browserViewModel.uiState.value?.callbacks?.onCleanupSelectedExternalTabOnActivityFinish()
+                    }
                 }.onFailure { error ->
                     Log.e("MainActivity", "外部タブのバッククリーンアップに失敗", error)
                 }
@@ -686,6 +411,34 @@ class MainActivity : ComponentActivity() {
             onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
         }
         systemNavigationObserverCallback = null
+    }
+}
+
+@Composable
+private fun ExtensionInstallDialogs(
+    uiState: BrowserAppUiState.ExtensionInstallUiState,
+    callbacks: BrowserAppUiState.Callbacks,
+) {
+    val installPrompt = uiState.installPrompt
+    if (installPrompt != null) {
+        InstallPromptDialog(
+            prompt = installPrompt,
+            resolveInstallPrompt = callbacks::onResolveExtensionInstallPrompt,
+        )
+    }
+    val permissionPrompt = uiState.permissionPrompt
+    if (permissionPrompt != null) {
+        PermissionPromptDialog(
+            prompt = permissionPrompt,
+            resolvePermissionPrompt = callbacks::onResolveExtensionPermissionPrompt,
+        )
+    }
+    val failureMessage = uiState.failureMessage
+    if (failureMessage != null) {
+        InstallFailureDialog(
+            message = failureMessage,
+            onDismiss = callbacks::onDismissExtensionInstallFailure,
+        )
     }
 }
 

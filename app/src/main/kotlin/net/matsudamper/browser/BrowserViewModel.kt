@@ -1,6 +1,8 @@
 package net.matsudamper.browser
 
+import android.util.Log
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
@@ -66,10 +68,40 @@ internal data class BrowserAppUiState(
     val tabs: Map<String, GeckoBrowserTabUiState>,
     val selectedTabId: String?,
     val tabsRestored: Boolean,
+    val extensionInstall: ExtensionInstallUiState,
     val callbacks: Callbacks,
 ) {
+    /** 拡張機能のインストールに伴う確認ダイアログ。表示しないものは null */
+    data class ExtensionInstallUiState(
+        val installPrompt: InstallPromptState?,
+        val permissionPrompt: PermissionPromptState?,
+        val failureMessage: String?,
+    )
+
     @Stable
     interface Callbacks {
+        fun onInstallExtensionFromPage(pageUrl: String)
+
+        fun onResolveExtensionInstallPrompt(allow: Boolean)
+
+        fun onResolveExtensionPermissionPrompt(allow: Boolean)
+
+        fun onDismissExtensionInstallFailure()
+
+        /** 画面が前面へ戻ったら呼ぶ */
+        fun onScreenResumed()
+
+        /** Gecko が別画面の起動を必要としたときの依頼先を登録する。画面を破棄するときは [onDetachActivityDelegate] を呼ぶ */
+        fun onAttachActivityDelegate(delegate: GeckoRuntime.ActivityDelegate)
+
+        fun onDetachActivityDelegate(delegate: GeckoRuntime.ActivityDelegate)
+
+        /**
+         * 画面が終了するときに呼び、表示中の外部タブを片付ける。
+         * 画面より長く生きるスコープで行うため、完了を待たない。
+         */
+        fun onScreenFinishing()
+
         /**
          * 外部 Intent の要求からタブを作成し、そのタブ ID を返す。
          * 開く前の選択タブを記録するため、返ったタブを選択する前に呼ぶ
@@ -105,9 +137,6 @@ internal data class BrowserAppUiState(
         /** Activity が閉じる直前に、表示中の外部タブを次回起動で復元されないよう片付ける */
         suspend fun onCleanupSelectedExternalTabOnActivityFinish()
 
-        /** 拡張機能が要求したタブを作成し、そのセッションを返す */
-        suspend fun onCreateExtensionRequestedTab(url: String, active: Boolean): GeckoSession
-
         /** ホームページを開くタブを作成し、そのタブ ID を返す。[groupId] が null のときはグループを指定しない */
         suspend fun onCreateHomepageTab(
             insertAfterSelectedTab: Boolean,
@@ -136,6 +165,11 @@ private data class ViewModelState(
     val browserTabs: List<BrowserTab> = listOf(),
     val selectedTabId: String? = null,
     val tabsRestored: Boolean = false,
+    val extensionInstall: BrowserAppUiState.ExtensionInstallUiState = BrowserAppUiState.ExtensionInstallUiState(
+        installPrompt = null,
+        permissionPrompt = null,
+        failureMessage = null,
+    ),
 )
 
 internal data class ExternalTabFinishCleanup(
@@ -160,6 +194,8 @@ internal class BrowserViewModel(
     private val backgroundSessionSuspender: BackgroundSessionSuspender,
     private val customTabProfileDeletionNotifier: CustomTabProfileDeletionNotifier,
     private val mainBrowserSessionHolder: MainBrowserSessionHolder,
+    extensionRuntimeCoordinator: ExtensionRuntimeCoordinator,
+    webExtensionActionController: WebExtensionActionController,
 ) : ViewModel() {
     private val browserTabController = BrowserTabController(
         tabRepository = tabRepository,
@@ -286,12 +322,48 @@ internal class BrowserViewModel(
             return browserTabController.findTab(tabId)?.securityInfo
         }
 
-        override suspend fun onCleanupSelectedExternalTabOnActivityFinish() {
-            cleanupSelectedExternalTabOnActivityFinishIfNeeded()
+        override fun onInstallExtensionFromPage(pageUrl: String) {
+            extensionRuntime.installer.installFromCurrentPage(pageUrl)
         }
 
-        override suspend fun onCreateExtensionRequestedTab(url: String, active: Boolean): GeckoSession {
-            return createExtensionRequestedTab(url = url, active = active)
+        override fun onResolveExtensionInstallPrompt(allow: Boolean) {
+            extensionRuntime.installer.resolveInstallPrompt(allow)
+        }
+
+        override fun onResolveExtensionPermissionPrompt(allow: Boolean) {
+            extensionRuntime.installer.resolvePermissionPrompt(allow)
+        }
+
+        override fun onDismissExtensionInstallFailure() {
+            extensionRuntime.installer.dismissInstallFailure()
+        }
+
+        override fun onScreenResumed() {
+            extensionRuntime.warmUp()
+        }
+
+        override fun onAttachActivityDelegate(delegate: GeckoRuntime.ActivityDelegate) {
+            runtime.setActivityDelegate(delegate)
+        }
+
+        override fun onDetachActivityDelegate(delegate: GeckoRuntime.ActivityDelegate) {
+            if (runtime.getActivityDelegate() === delegate) {
+                runtime.setActivityDelegate(null)
+            }
+        }
+
+        override fun onScreenFinishing() {
+            applicationScope.launch {
+                runCatching {
+                    cleanupSelectedExternalTabOnActivityFinishIfNeeded()
+                }.onFailure { error ->
+                    Log.e("BrowserViewModel", "外部タブの終了クリーンアップに失敗", error)
+                }
+            }
+        }
+
+        override suspend fun onCleanupSelectedExternalTabOnActivityFinish() {
+            cleanupSelectedExternalTabOnActivityFinishIfNeeded()
         }
 
         override suspend fun onCreateHomepageTab(
@@ -311,6 +383,15 @@ internal class BrowserViewModel(
         }
     }
 
+    private val extensionRuntime = MainBrowserExtensionRuntime(
+        runtime = runtime,
+        settingsRepository = settingsRepository,
+        extensionRuntimeCoordinator = extensionRuntimeCoordinator,
+        webExtensionActionController = webExtensionActionController,
+        scope = viewModelScope,
+        onCreateTab = { url, active -> createExtensionRequestedTab(url = url, active = active) },
+    )
+
     val uiState: StateFlow<BrowserAppUiState?> = MutableStateFlow<BrowserAppUiState?>(null)
         .also { uiStateFlow ->
             viewModelScope.launch {
@@ -321,6 +402,18 @@ internal class BrowserViewModel(
         }.asStateFlow()
 
     init {
+        extensionRuntime.start()
+        viewModelScope.launch {
+            snapshotFlow {
+                BrowserAppUiState.ExtensionInstallUiState(
+                    installPrompt = extensionRuntime.installer.installPromptState,
+                    permissionPrompt = extensionRuntime.installer.permissionPromptState,
+                    failureMessage = extensionRuntime.installer.installFailureMessage,
+                )
+            }.collect { extensionInstall ->
+                viewModelStateFlow.update { it.copy(extensionInstall = extensionInstall) }
+            }
+        }
         viewModelScope.launch {
             combine(
                 profileRepository.observeProfiles(),
@@ -478,6 +571,7 @@ internal class BrowserViewModel(
             tabs = tabUiStateOwner.resolve(browserTabs),
             selectedTabId = selectedTabId,
             tabsRestored = tabsRestored,
+            extensionInstall = extensionInstall,
             callbacks = uiCallbacks,
         )
     }
@@ -681,7 +775,8 @@ internal class BrowserViewModel(
     }
 
     private suspend fun openExternalTab(request: NewTabRequest): String {
-        val requestedSession = request.handedOffSession
+        val handoff = request.customTabHandoffToken?.let { token -> CustomTabHandoffStore.consume(token) }
+        val requestedSession = handoff?.session
         // 載せるまでに画面が終わると、このセッションはどの Controller も破棄を通知しない
         var handedOffSessionAttached = false
         val newTab = try {
@@ -722,7 +817,7 @@ internal class BrowserViewModel(
                 browserTabController.createAndAppendTab(
                     tabId = tabId,
                     initialUrl = request.url,
-                    restoredSessionState = request.sessionState,
+                    restoredSessionState = handoff?.sessionState,
                     initialReferrerUrl = request.referrerUrl,
                     insertAfterSelectedTab = false,
                     profileId = targetProfileId,
@@ -935,6 +1030,7 @@ internal class BrowserViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        extensionRuntime.close()
         mainBrowserSessionHolder.detach(mainBrowserSession)
         browserTabController.close()
     }
@@ -946,6 +1042,7 @@ private fun BrowserLogicSettings.toBrowserAppUiState(
     tabs: Map<String, GeckoBrowserTabUiState>,
     selectedTabId: String?,
     tabsRestored: Boolean,
+    extensionInstall: BrowserAppUiState.ExtensionInstallUiState,
     callbacks: BrowserAppUiState.Callbacks,
 ): BrowserAppUiState = BrowserAppUiState(
     themeMode = themeMode,
@@ -961,6 +1058,7 @@ private fun BrowserLogicSettings.toBrowserAppUiState(
     tabs = tabs,
     selectedTabId = selectedTabId,
     tabsRestored = tabsRestored,
+    extensionInstall = extensionInstall,
     callbacks = callbacks,
 )
 

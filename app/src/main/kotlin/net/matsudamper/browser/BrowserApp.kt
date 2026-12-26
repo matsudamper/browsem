@@ -96,7 +96,6 @@ internal fun BrowserApp(
     newTabUrlFlow: Flow<NewTabRequest>,
     openDownloadsFlow: Flow<OpenDownloadsRequest>,
     onOpenDownloadsRequestConsumed: (String) -> Unit,
-    onInstallExtensionRequest: (String) -> Unit,
     onRequestDownloadNotificationPermission: suspend () -> Unit,
 ) {
     if (uiState == null) {
@@ -129,7 +128,6 @@ internal fun BrowserApp(
                 MainBrowserContent(
                     uiState = uiState,
                     eventHandler = eventHandler,
-                    onInstallExtensionRequest = onInstallExtensionRequest,
                     onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,
                     outerNavActions = outerNavActions,
                     selectTabRequester = selectTabRequester,
@@ -359,7 +357,6 @@ internal class SelectTabRequester {
 private fun MainBrowserContent(
     uiState: BrowserAppUiState,
     eventHandler: ReceiveChannel<(BrowserViewModel.Event) -> Unit>,
-    onInstallExtensionRequest: (String) -> Unit,
     onRequestDownloadNotificationPermission: suspend () -> Unit,
     outerNavActions: OuterNavActions,
     selectTabRequester: SelectTabRequester,
@@ -571,7 +568,7 @@ private fun MainBrowserContent(
                                     semanticSearchProvider = uiState.semanticSearchProvider,
                                     googleAiStudioApiKey = uiState.googleAiStudioApiKey,
                                     tabCount = tabCount,
-                                    onInstallExtensionRequest = onInstallExtensionRequest,
+                                    onInstallExtensionRequest = callbacks::onInstallExtensionFromPage,
                                     onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,
                                     enableTabUi = true,
                                     showInstallExtensionItem = true,

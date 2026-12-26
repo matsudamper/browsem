@@ -24,6 +24,7 @@ import net.matsudamper.browser.ExtensionRuntimeCoordinator
 import net.matsudamper.browser.GeckoDownloadManager
 import net.matsudamper.browser.GeckoRuntimeInitializer
 import net.matsudamper.browser.MainBrowserSessionHolder
+import net.matsudamper.browser.MainStartupViewModel
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
@@ -413,6 +414,17 @@ internal fun browserTabPageServices(
 }
 
 @KoinViewModel
+internal fun mainStartupViewModel(
+    geckoRuntimeInitializer: GeckoRuntimeInitializer,
+    webAuthnCompatWebExtension: WebAuthnCompatWebExtension,
+): MainStartupViewModel {
+    return MainStartupViewModel(
+        geckoRuntimeInitializer = geckoRuntimeInitializer,
+        webAuthnCompatWebExtension = webAuthnCompatWebExtension,
+    )
+}
+
+@KoinViewModel
 internal fun browserViewModel(
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
@@ -429,6 +441,8 @@ internal fun browserViewModel(
     backgroundSessionSuspender: BackgroundSessionSuspender,
     customTabProfileDeletionNotifier: CustomTabProfileDeletionNotifier,
     mainBrowserSessionHolder: MainBrowserSessionHolder,
+    extensionRuntimeCoordinator: ExtensionRuntimeCoordinator,
+    webExtensionActionController: WebExtensionActionController,
 ): BrowserViewModel {
     return BrowserViewModel(
         runtime = runtime,
@@ -446,6 +460,8 @@ internal fun browserViewModel(
         backgroundSessionSuspender = backgroundSessionSuspender,
         customTabProfileDeletionNotifier = customTabProfileDeletionNotifier,
         mainBrowserSessionHolder = mainBrowserSessionHolder,
+        extensionRuntimeCoordinator = extensionRuntimeCoordinator,
+        webExtensionActionController = webExtensionActionController,
     )
 }
 
