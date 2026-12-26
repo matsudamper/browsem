@@ -106,7 +106,6 @@ class TabsScreenTransitionState {
         return TabsPageSnapshot(image = image.asImageBitmap(), pageBoundsInWindow = pageBounds)
     }
 
-
     private class TabCardPreview : TabCardPreviewListener {
         var boundsInWindow: Rect? by mutableStateOf(null)
         var image: Bitmap? = null
