@@ -64,6 +64,17 @@
         "org.jetbrains.kotlin.jvm"
       ],
       "automerge": true
+    },
+    {
+      "matchPackageNames": [
+        "agp",
+        "com.android.application",
+        "com.android.library",
+        "com.android.application:com.android.application.gradle.plugin",
+        "com.android.library:com.android.library.gradle.plugin",
+        "com.android.tools.build:gradle-api"
+      ],
+      "enabled": false
     }
   ]
 }
