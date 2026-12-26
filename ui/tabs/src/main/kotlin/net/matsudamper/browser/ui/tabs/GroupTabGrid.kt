@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ internal fun GroupTabGrid(
     onTabDragStateChanged: (isDragging: Boolean, centerInRoot: Offset) -> Unit,
     onTabDropped: (TabsScreenTabData) -> Unit,
     onTabLongPressWithoutDrag: (TabsScreenTabData) -> Unit,
+    tabCardPreviewRegistry: TabCardPreviewRegistry,
     floatingActionButtonBoundsInRoot: Rect?,
     topOverlayHeight: Dp,
     modifier: Modifier = Modifier,
@@ -183,11 +185,18 @@ internal fun GroupTabGrid(
             ) { index, tab ->
                 val selected = tab.id == selectedTabId
                 val isDraggingThis = dragDropState.draggedItemKey == tab.id
+                val previewListener = remember(tabCardPreviewRegistry, tab.id) {
+                    tabCardPreviewRegistry.previewListener(tab.id)
+                }
+                DisposableEffect(tabCardPreviewRegistry, tab.id) {
+                    onDispose { tabCardPreviewRegistry.removePreview(tab.id) }
+                }
                 TabCard(
                     tab = tab,
                     selected = selected,
                     selectEnabled = !dragDropState.isDragging,
                     bitmapCache = bitmapCache,
+                    previewListener = previewListener,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(TabsLayoutDefaults.cardAspectRatio)
@@ -214,6 +223,7 @@ internal fun GroupTabGrid(
                         selected = overlayTab.id == selectedTabId,
                         selectEnabled = false,
                         bitmapCache = bitmapCache,
+                        previewListener = null,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

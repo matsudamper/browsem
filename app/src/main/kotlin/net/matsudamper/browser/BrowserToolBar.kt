@@ -834,9 +834,11 @@ private suspend fun PointerInputScope.detectDownSwipe(
 ) {
     val triggerDistance = with(density) { 56.dp.toPx() }
     var totalDrag = 0f
+    var triggered = false
     detectVerticalDragGestures(
         onDragStart = {
             totalDrag = 0f
+            triggered = false
         },
         onVerticalDrag = { _, dragAmount ->
             if (dragAmount > 0f) {
@@ -844,11 +846,12 @@ private suspend fun PointerInputScope.detectDownSwipe(
             } else {
                 totalDrag = 0f
             }
-        },
-        onDragEnd = {
-            if (totalDrag >= triggerDistance) {
+            if (!triggered && totalDrag >= triggerDistance) {
+                triggered = true
                 onDownSwipe()
             }
+        },
+        onDragEnd = {
             totalDrag = 0f
         },
         onDragCancel = {

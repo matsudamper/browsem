@@ -1,6 +1,7 @@
 package net.matsudamper.browser.ui.tabs
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +84,7 @@ internal object TabsLayoutDefaults {
     val gridPadding: Dp = 12.dp
     val gridSpacing: Dp = 12.dp
     val floatingMenuPadding: Dp = 4.dp
+    val previewCornerRadius: Dp = 8.dp
     const val cardAspectRatio: Float = 1f
 
     fun calculateColumns(availableWidth: Dp): Int {
@@ -130,11 +134,38 @@ internal fun calculatePagerIndicatorBounds(
 fun TabsScreen(
     uiState: TabsScreenUiState,
     profileSwitcher: ProfileSwitcherUiState,
+    transitionState: TabsScreenTransitionState,
+    closingToTabId: String?,
     modifier: Modifier = Modifier,
 ) {
     StatusBarAppearanceEffect(MaterialTheme.colorScheme.surface)
     val snackbarHostState = remember { SnackbarHostState() }
     val currentCallbacks by rememberUpdatedState(uiState.callbacks)
+    val openingPage = transitionState.openingPage
+    val pageTransition = remember { TabsPageTransitionAnimation(playsOpening = openingPage != null) }
+    val selectedTabId = (uiState.loadingState as? TabsScreenUiState.LoadingState.Loaded)?.selectedTabId
+    val currentTransitionTabId by rememberUpdatedState(closingToTabId ?: selectedTabId)
+    val transitionCardBoundsInWindow = remember(transitionState) {
+        { currentTransitionTabId?.let(transitionState::cardPreviewBoundsInWindow) }
+    }
+
+    LaunchedEffect(transitionState, openingPage, closingToTabId) {
+        when {
+            closingToTabId != null -> {
+                pageTransition.playClosing(transitionState.expandingPage(closingToTabId))
+            }
+
+            openingPage != null -> {
+                pageTransition.playOpening(openingPage, transitionCardBoundsInWindow)
+                transitionState.consumeOpeningPage()
+            }
+
+            else -> pageTransition.showWithoutAnimation()
+        }
+    }
+    DisposableEffect(transitionState) {
+        onDispose { transitionState.consumeOpeningPage() }
+    }
     val pendingClosedTab = uiState.pendingClosedTab
 
     LaunchedEffect(pendingClosedTab) {
@@ -157,35 +188,68 @@ fun TabsScreen(
         }
     }
 
-    when (val loadingState = uiState.loadingState) {
-        is TabsScreenUiState.LoadingState.Loading -> {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = pageTransition.contentAlpha.value }
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            when (val loadingState = uiState.loadingState) {
+                is TabsScreenUiState.LoadingState.Loading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                is TabsScreenUiState.LoadingState.Loaded -> {
+                    TabsScreenLoadedContent(
+                        groupedTabs = loadingState.groupedTabs,
+                        groups = loadingState.groups,
+                        activeGroupIndex = loadingState.activeGroupIndex,
+                        selectedTabId = loadingState.selectedTabId,
+                        groupHasPlayingTab = loadingState.groupHasPlayingTab,
+                        profileSwitcher = profileSwitcher,
+                        snackbarHostState = snackbarHostState,
+                        newTabListener = loadingState.newTabListener,
+                        onReorderTabs = currentCallbacks::onReorderTabs,
+                        onReorderGroups = currentCallbacks::onReorderGroups,
+                        onGroupSelected = currentCallbacks::onGroupSelected,
+                        onGroupPageChanged = currentCallbacks::onGroupPageChanged,
+                        onAddGroup = currentCallbacks::onAddGroup,
+                        onRenameGroup = currentCallbacks::onRenameGroup,
+                        onDeleteGroup = currentCallbacks::onDeleteGroup,
+                        onToggleDefaultGroup = currentCallbacks::onToggleDefaultGroup,
+                        tabCardPreviewRegistry = transitionState.tabCardPreviewRegistry,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
-
-        is TabsScreenUiState.LoadingState.Loaded -> {
-            TabsScreenLoadedContent(
-                groupedTabs = loadingState.groupedTabs,
-                groups = loadingState.groups,
-                activeGroupIndex = loadingState.activeGroupIndex,
-                selectedTabId = loadingState.selectedTabId,
-                groupHasPlayingTab = loadingState.groupHasPlayingTab,
-                profileSwitcher = profileSwitcher,
-                snackbarHostState = snackbarHostState,
-                newTabListener = loadingState.newTabListener,
-                onReorderTabs = currentCallbacks::onReorderTabs,
-                onReorderGroups = currentCallbacks::onReorderGroups,
-                onGroupSelected = currentCallbacks::onGroupSelected,
-                onGroupPageChanged = currentCallbacks::onGroupPageChanged,
-                onAddGroup = currentCallbacks::onAddGroup,
-                onRenameGroup = currentCallbacks::onRenameGroup,
-                onDeleteGroup = currentCallbacks::onDeleteGroup,
-                onToggleDefaultGroup = currentCallbacks::onToggleDefaultGroup,
-                modifier = modifier,
+        val transitionImage = pageTransition.transitionImage
+        if (transitionImage != null) {
+            TabsPageTransitionImage(
+                transitionImage = transitionImage,
+                cardBoundsInWindow = transitionCardBoundsInWindow,
+                cardFraction = { pageTransition.cardFraction.value },
+                alpha = { pageTransition.imageAlpha.value },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (pageTransition.blocksInput) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
             )
         }
     }
@@ -209,6 +273,7 @@ private fun TabsScreenLoadedContent(
     onRenameGroup: (groupIndex: Int, newName: String) -> Unit,
     onDeleteGroup: (groupIndex: Int) -> Unit,
     onToggleDefaultGroup: (groupIndex: Int) -> Unit,
+    tabCardPreviewRegistry: TabCardPreviewRegistry,
     modifier: Modifier = Modifier,
 ) {
     val safePageCount = groups.size.coerceAtLeast(1)
@@ -422,6 +487,7 @@ private fun TabsScreenLoadedContent(
                         onTabLongPressWithoutDrag = { tab ->
                             moveDialogOnGroupSelected = tab.listener::onMoveToGroup
                         },
+                        tabCardPreviewRegistry = tabCardPreviewRegistry,
                         floatingActionButtonBoundsInRoot = floatingActionButtonBoundsInRoot,
                         topOverlayHeight = floatingMenuHeight,
                         modifier = Modifier.fillMaxSize(),
@@ -699,6 +765,7 @@ private fun PreviewFloatingGroupMenu() {
         onRenameGroup = { _, _ -> },
         onDeleteGroup = {},
         onToggleDefaultGroup = {},
+        tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
     )
 }
 
@@ -736,6 +803,7 @@ private fun PreviewSingleGroup() {
         onRenameGroup = { _, _ -> },
         onDeleteGroup = {},
         onToggleDefaultGroup = {},
+        tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
     )
 }
 
@@ -777,6 +845,7 @@ private fun PreviewWithSnackbar() {
             onRenameGroup = { _, _ -> },
             onDeleteGroup = {},
             onToggleDefaultGroup = {},
+            tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
             groupHasPlayingTab = listOf(),
         )
         Snackbar(

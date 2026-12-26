@@ -64,6 +64,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -115,6 +118,7 @@ import net.matsudamper.browser.ui.common.defaultBrowserToolbarColor
 import net.matsudamper.browser.ui.common.findActivity
 import net.matsudamper.browser.ui.common.resolveBrowserToolbarColors
 import net.matsudamper.browser.ui.tabs.ProfileSwitcherUiState
+import net.matsudamper.browser.ui.tabs.TabsScreenOpeningPage
 import org.json.JSONObject
 import org.koin.compose.koinInject
 import org.mozilla.geckoview.BasicSelectionActionDelegate
@@ -142,7 +146,7 @@ internal fun GeckoBrowserTab(
     onOpenSettings: () -> Unit,
     onOpenSiteSettings: ((currentUrl: String) -> Unit)?,
     onOpenDownloads: (() -> Unit)?,
-    onOpenTabs: () -> Unit,
+    onOpenTabs: (TabsScreenOpeningPage?) -> Unit,
     onOpenNewSessionRequest: (String) -> GeckoSession?,
     onOpenNewTabRequest: (url: String, referrerUrl: String?) -> Unit,
     onReevaluateOpenerRetention: () -> Unit,
@@ -766,7 +770,7 @@ internal fun GeckoBrowserTab(
                                     " gv.size=${target.width}x${target.height}",
                             )
                             // surface と compositor が生きているうちに capture する。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             surfaceResumeState = SurfaceResumeState.PAUSED_KEEP_SURFACE
                         }
 
@@ -781,7 +785,7 @@ internal fun GeckoBrowserTab(
                             // 止めると決済ウィンドウなどが window.opener 越しに親へ戻れなくなる。
                             browserSessionLifecycleController.pauseSession(browserTab)
                             // best-effort capture（非同期 GeckoResult、release 後に失敗する可能性あり）。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             // surface 再作成時の自動 compositor resume を防ぐため即 detach。
                             addressAutofillDelegate.unbindBeforeViewRelease(session)
                             target.releaseSession()
@@ -1484,10 +1488,21 @@ internal fun GeckoBrowserTab(
                     onOpenTabs = {
                         if (enableTabUi) {
                             val gv = geckoView
-                            if (gv != null) {
-                                runCatching { state.flushAndCaptureForTabSwitch(gv) }
+                            val openingPage = if (gv != null) {
+                                val pageImage = CompletableDeferred<ImageBitmap?>()
+                                runCatching {
+                                    state.flushAndCaptureForTabSwitch(gv) { bitmap ->
+                                        pageImage.complete(bitmap?.asImageBitmap())
+                                    }
+                                }.onFailure { pageImage.complete(null) }
+                                TabsScreenOpeningPage(
+                                    boundsInWindow = gv.boundsInWindow(),
+                                    image = pageImage,
+                                )
+                            } else {
+                                null
                             }
-                            onOpenTabs()
+                            onOpenTabs(openingPage)
                         }
                     },
                     isPcMode = state.isPcMode,
@@ -1526,7 +1541,7 @@ internal fun GeckoBrowserTab(
                         // タブ切替スワイプになる可能性があるため、現在のタブのプレビューを事前にキャプチャする
                         val gv = geckoView
                         if (gv != null) {
-                            runCatching { state.flushAndCaptureForTabSwitch(gv) }
+                            runCatching { state.flushAndCaptureForTabSwitch(gv, onCaptured = null) }
                         }
                         onToolbarDragEnd()
                     },
@@ -1965,4 +1980,12 @@ internal fun FilePromptLaunchEffect(dialogState: PromptDialogState) {
             singleFileLauncher.launch(mimeTypes)
         }
     }
+}
+
+private fun View.boundsInWindow(): Rect {
+    val location = IntArray(2)
+    getLocationInWindow(location)
+    val left = location[0].toFloat()
+    val top = location[1].toFloat()
+    return Rect(left = left, top = top, right = left + width, bottom = top + height)
 }
