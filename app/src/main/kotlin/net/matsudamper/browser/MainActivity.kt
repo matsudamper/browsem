@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -149,7 +151,7 @@ class MainActivity : ComponentActivity() {
         // composition に乗らず、rememberNavBackStack の saveable 復元キーが
         // ずれて別タブが表示されることがある。
         // ViewModel は GeckoRuntime を必要とするため、初期化済みかどうかで判定する。
-        if (savedInstanceState != null && geckoRuntimeInitializer.isInitialized && browserViewModel.setupComplete.isCompleted) {
+        if (savedInstanceState != null && geckoRuntimeInitializer.isInitialized && browserViewModel.uiState.value?.tabsRestored == true) {
             initializeGeckoRuntime()
         }
 
@@ -186,8 +188,10 @@ class MainActivity : ComponentActivity() {
                 },
             ) {
                 if (geckoInitialized) {
+                    val browserUiState by browserViewModel.uiState.collectAsState()
                     BrowserApp(
-                        viewModel = browserViewModel,
+                        uiState = browserUiState,
+                        eventHandler = browserViewModel.eventHandler,
                         newTabUrlFlow = newTabUrlFlow,
                         openDownloadsFlow = openDownloadsFlow,
                         onOpenDownloadsRequestConsumed = ::markOpenDownloadsIntentConsumed,
@@ -487,7 +491,7 @@ class MainActivity : ComponentActivity() {
             // メインスレッドを塞がないよう、Activity より長く生きるスコープで待つ
             applicationScope.launch {
                 runCatching {
-                    browserViewModel.cleanupSelectedExternalTabOnActivityFinishIfNeeded()
+                    browserViewModel.uiState.value?.callbacks?.onCleanupSelectedExternalTabOnActivityFinish()
                 }.onFailure { error ->
                     Log.e("MainActivity", "外部タブの終了クリーンアップに失敗", error)
                 }
@@ -573,9 +577,7 @@ class MainActivity : ComponentActivity() {
                     val result = GeckoResult<GeckoSession>()
                     lifecycleScope.launch {
                         try {
-                            result.complete(
-                                browserViewModel.createExtensionRequestedTab(url, active),
-                            )
+                            result.complete(createExtensionRequestedTab(url, active))
                         } catch (e: Throwable) {
                             result.completeExceptionally(e)
                         }
@@ -587,11 +589,16 @@ class MainActivity : ComponentActivity() {
                     val optionsPageUrl = source.metaData.optionsPageUrl
                     if (optionsPageUrl.isNullOrBlank()) return
                     lifecycleScope.launch {
-                        browserViewModel.createExtensionRequestedTab(optionsPageUrl, active = true)
+                        createExtensionRequestedTab(optionsPageUrl, active = true)
                     }
                 }
             },
         )
+    }
+
+    private suspend fun createExtensionRequestedTab(url: String, active: Boolean): GeckoSession {
+        return browserViewModel.uiState.filterNotNull().first()
+            .callbacks.onCreateExtensionRequestedTab(url = url, active = active)
     }
 
     companion object {
@@ -651,7 +658,7 @@ class MainActivity : ComponentActivity() {
         val callback = OnBackInvokedCallback {
             lifecycleScope.launch {
                 runCatching {
-                    browserViewModel.cleanupSelectedExternalTabOnActivityFinishIfNeeded()
+                    browserViewModel.uiState.value?.callbacks?.onCleanupSelectedExternalTabOnActivityFinish()
                 }.onFailure { error ->
                     Log.e("MainActivity", "外部タブのバッククリーンアップに失敗", error)
                 }

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,24 +49,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.BackupRepository
 import net.matsudamper.browser.data.ProfileId
-import net.matsudamper.browser.data.ProfileRepository
-import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.TabGroupId
-import net.matsudamper.browser.data.TabGroupRepository
-import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.data.forminput.parseFormInputPageKey
-import net.matsudamper.browser.data.history.HistoryRepository
-import net.matsudamper.browser.data.websuggestion.WebSuggestionRepository
+import net.matsudamper.browser.feature.media.MediaWebExtension
+import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.navigation.AddressEditNavContent
 import net.matsudamper.browser.navigation.AddressesNavContent
 import net.matsudamper.browser.navigation.AppDestination
@@ -94,19 +91,17 @@ import net.matsudamper.browser.ui.tabs.TabsScreen
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
-import org.mozilla.geckoview.GeckoRuntime
 
 @Composable
 internal fun BrowserApp(
-    viewModel: BrowserViewModel,
+    uiState: BrowserAppUiState?,
+    eventHandler: ReceiveChannel<(BrowserViewModel.Event) -> Unit>,
     newTabUrlFlow: Flow<NewTabRequest>,
     openDownloadsFlow: Flow<OpenDownloadsRequest>,
     onOpenDownloadsRequestConsumed: (String) -> Unit,
     onInstallExtensionRequest: (String) -> Unit,
     onRequestDownloadNotificationPermission: suspend () -> Unit,
 ) {
-    val currentUiState by viewModel.uiState.collectAsState()
-    val uiState = currentUiState
     if (uiState == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -123,9 +118,7 @@ internal fun BrowserApp(
             // BrowserAppShell の外部タブ要求の収集が再起動して処理中の要求が失われる
             val callbacks = uiState.callbacks
             BrowserAppShell(
-                browserTabController = viewModel.browserTabController,
-                browserSessionLifecycleController = viewModel.browserSessionLifecycleController,
-                runtime = viewModel.runtime,
+                findTabSecurityInfo = callbacks::findTabSecurityInfo,
                 openDownloadsFlow = openDownloadsFlow,
                 onOpenDownloadsRequestConsumed = onOpenDownloadsRequestConsumed,
                 newTabUrlFlow = newTabUrlFlow,
@@ -138,7 +131,7 @@ internal fun BrowserApp(
             ) { outerNavActions ->
                 MainBrowserContent(
                     uiState = uiState,
-                    viewModel = viewModel,
+                    eventHandler = eventHandler,
                     onInstallExtensionRequest = onInstallExtensionRequest,
                     onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,
                     outerNavActions = outerNavActions,
@@ -163,9 +156,7 @@ internal fun BrowserApp(
  */
 @Composable
 internal fun BrowserAppShell(
-    browserTabController: BrowserTabController,
-    browserSessionLifecycleController: BrowserSessionLifecycleController,
-    runtime: GeckoRuntime,
+    findTabSecurityInfo: (tabId: String) -> TabSecurityInfo?,
     openDownloadsFlow: Flow<OpenDownloadsRequest>? = null,
     onOpenDownloadsRequestConsumed: ((String) -> Unit)? = null,
     newTabUrlFlow: Flow<NewTabRequest>? = null,
@@ -233,7 +224,7 @@ internal fun BrowserAppShell(
                     SiteSettingsNavContent(
                         key = key,
                         navActions = outerNavActions,
-                        browserTabController = browserTabController,
+                        findTabSecurityInfo = findTabSecurityInfo,
                     )
                 }
 
@@ -301,8 +292,6 @@ internal fun BrowserAppShell(
                     BackupProgressNavContent(
                         key = key,
                         navActions = outerNavActions,
-                        browserTabController = browserTabController,
-                        browserSessionLifecycleController = browserSessionLifecycleController,
                     )
                 }
 
@@ -372,33 +361,25 @@ internal class SelectTabRequester {
 @Composable
 private fun MainBrowserContent(
     uiState: BrowserAppUiState,
-    viewModel: BrowserViewModel,
+    eventHandler: ReceiveChannel<(BrowserViewModel.Event) -> Unit>,
     onInstallExtensionRequest: (String) -> Unit,
     onRequestDownloadNotificationPermission: suspend () -> Unit,
     outerNavActions: OuterNavActions,
     selectTabRequester: SelectTabRequester,
 ) {
-    val browserTabController = viewModel.browserTabController
-    val browserSessionLifecycleController = viewModel.browserSessionLifecycleController
-    val themeColorExtension = viewModel.themeColorExtension
-    val mediaWebExtension = viewModel.mediaWebExtension
+    val themeColorExtension: ThemeColorWebExtension = koinInject()
+    val mediaWebExtension: MediaWebExtension = koinInject()
     val profileSwitcher = uiState.profileSwitcher
-
-    val settingsRepository: SettingsRepository = koinInject()
-    val historyRepository: HistoryRepository = koinInject()
-    val webSuggestionRepository: WebSuggestionRepository = koinInject()
-    val webAppRepository: WebAppRepository = koinInject()
-    val tabGroupRepository: TabGroupRepository = koinInject()
-    val profileRepository: ProfileRepository = koinInject()
+    val callbacks = uiState.callbacks
+    val currentUiState by rememberUpdatedState(uiState)
 
     val innerBackStack = rememberNavBackStack(BrowserNavDestination.Setup)
     val navController = remember(innerBackStack) { NavController(backStack = innerBackStack) }
-    val setupComplete = viewModel.setupComplete
 
-    val selectTab: (String, BrowserNavDestination.Browser?) -> Unit = remember(navController, browserTabController) {
+    val selectTab: (String, BrowserNavDestination.Browser?) -> Unit = remember(navController, callbacks) {
         { tabId, beforeTab ->
             navController.selectTab(tabId, beforeTab)
-            browserTabController.selectTab(tabId)
+            callbacks.onSelectTab(tabId)
         }
     }
     // 履歴・ダウンロードから開かれた URL のタブ選択要求を、Root 復帰後に消費する
@@ -410,13 +391,13 @@ private fun MainBrowserContent(
 
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(eventHandler) {
         // 構成変更後は onTabsRestored が既に消費済み。NavBackStack が Setup に戻ったり
         // 別タブに復元されたりしても、ViewModel 上の選択タブへ戻す。
-        if (viewModel.setupComplete.isCompleted) {
-            browserTabController.selectedTabId?.let { navController.syncToSelectedTab(it) }
+        if (currentUiState.tabsRestored) {
+            currentUiState.selectedTabId?.let { navController.syncToSelectedTab(it) }
         }
-        viewModel.eventHandler.receiveAsFlow().collect { event ->
+        eventHandler.receiveAsFlow().collect { event ->
             event(object : BrowserViewModel.Event {
                 override fun onTabsRestored(tabId: String) {
                     when {
@@ -426,7 +407,7 @@ private fun MainBrowserContent(
 
                         else -> {
                             val currentBrowserTab = innerBackStack.filterIsInstance<BrowserNavDestination.Browser>().lastOrNull()
-                            if (currentBrowserTab == null || browserTabController.findTab(currentBrowserTab.tabId) == null) {
+                            if (currentBrowserTab == null || currentBrowserTab.tabId !in currentUiState.tabs) {
                                 selectTab(tabId, null)
                             }
                         }
@@ -511,27 +492,8 @@ private fun MainBrowserContent(
                 }
 
                 is BrowserNavDestination.Browser -> navEntry(key) {
-                    val browserTabsFlow = remember(browserTabController) {
-                        browserTabController.tabStoreState
-                            .map { browserTabController.tabs.toList() }
-                            .distinctUntilChanged()
-                    }
-                    val browserScreenViewModel = remember(key.tabId, tabGroupRepository, browserTabsFlow, viewModel) {
-                        BrowserScreenViewModel(
-                            historyRepository = historyRepository,
-                            settingsRepository = settingsRepository,
-                            webSuggestionRepository = webSuggestionRepository,
-                            webAppRepository = webAppRepository,
-                            tabGroupRepository = tabGroupRepository,
-                            profileRepository = profileRepository,
-                            browserTabsFlow = browserTabsFlow,
-                            screenTabId = key.tabId,
-                            externalTabIdsFlow = viewModel.externalTabIds,
-                            externalTabInitialUrlsFlow = viewModel.externalTabInitialUrls,
-                        )
-                    }
-                    DisposableEffect(browserScreenViewModel) {
-                        onDispose { browserScreenViewModel.close() }
+                    val browserScreenViewModel: BrowserScreenViewModel = koinViewModel {
+                        parametersOf(key.tabId)
                     }
                     val browserScreenUiState by browserScreenViewModel.uiState.collectAsState()
                     LaunchedEffect(browserScreenViewModel) {
@@ -542,11 +504,7 @@ private fun MainBrowserContent(
                                 }
 
                                 override fun backToOpenerTab(tabId: String) {
-                                    val openerTabId = browserTabController.findTab(tabId)?.openerTabId
-                                    val fallbackTabId = browserTabController.closeTab(tabId)
-                                    val targetTabId = openerTabId
-                                        ?.takeIf { browserTabController.findTab(it) != null }
-                                        ?: fallbackTabId
+                                    val targetTabId = callbacks.onCloseTabAndBackToOpener(tabId)
                                     if (targetTabId != null) {
                                         selectTab(targetTabId, null)
                                     }
@@ -558,18 +516,22 @@ private fun MainBrowserContent(
                             })
                         }
                     }
-                    val selectedTab = rememberSelectedBrowserTab(
-                        tabId = key.tabId,
-                        homepageUrl = uiState.homepageUrl,
-                        browserTabController = browserTabController,
-                    )
+                    val selectedTab = uiState.tabs[key.tabId]
+                    LaunchedEffect(key.tabId, uiState.homepageUrl, selectedTab) {
+                        if (selectedTab == null) {
+                            // フォアグラウンド遷移直後にタブが見つからないケースのフレーキー解析用ログ。
+                            // 該当時間帯に UrlBar が semantics tree から消えるテスト失敗との突き合わせに使う。
+                            Log.d("SelectedBrowserTab", "selectedTab=null tabId=${key.tabId}")
+                            callbacks.onTabMissing(key.tabId)
+                        }
+                    }
                     if (selectedTab == null) {
                         BrowserContentLoadingIndicator()
                     } else {
                         BrowserScreen(
                             tabId = key.tabId,
                             uiState = browserScreenUiState,
-                            canGoBackInPage = selectedTab.canGoBack,
+                            canGoBackInPage = selectedTab.browserTab.canGoBack,
                             previewHeaderContent = { modifier, preview, tabCount ->
                                 BrowserToolbar(
                                     modifier = modifier,
@@ -605,7 +567,7 @@ private fun MainBrowserContent(
                             browserTabContent = { modifier, tabCount, onToolbarHorizontalDrag, onToolbarDragEnd ->
                                 GeckoBrowserTab(
                                     modifier = modifier,
-                                    browserTab = selectedTab,
+                                    uiState = selectedTab,
                                     homepageUrl = uiState.homepageUrl,
                                     searchTemplate = uiState.searchTemplate,
                                     translationProvider = uiState.translationProvider,
@@ -640,7 +602,6 @@ private fun MainBrowserContent(
                                     onMoveTabToProfile = { tabId, url, profileId ->
                                         uiState.callbacks.onMoveTabToProfile(tabId, url, profileId)
                                     },
-                                    browserSessionLifecycleController = browserSessionLifecycleController,
                                     onOpenNewSessionRequest = { uri ->
                                         val newTab = uiState.callbacks.onCreateTabForNewSession(
                                             url = uri,
@@ -648,12 +609,7 @@ private fun MainBrowserContent(
                                         )
                                         WindowOpenSessionPolicy.scheduleSelectAfterCallback(
                                             selectTab = { selectTab(newTab.tabId, key) },
-                                            retainOpeners = {
-                                                browserSessionLifecycleController.retainOpenersOfLivePopups(
-                                                    tabs = browserTabController.tabs,
-                                                    selectedTabId = browserTabController.selectedTabId,
-                                                )
-                                            },
+                                            retainOpeners = callbacks::onRetainOpenersOfLivePopups,
                                         )
                                         newTab.session
                                     },
@@ -668,7 +624,7 @@ private fun MainBrowserContent(
                                         }
                                     },
                                     onCloseTab = {
-                                        val targetTabId = browserTabController.closeTab(key.tabId)
+                                        val targetTabId = callbacks.onCloseTab(key.tabId)
                                         if (targetTabId != null) {
                                             selectTab(targetTabId, null)
                                         }
@@ -682,10 +638,7 @@ private fun MainBrowserContent(
                                     onUrlInputChanged = browserScreenUiState.callbacks::onUrlInputChanged,
                                     onReevaluateOpenerRetention = {
                                         WindowOpenSessionPolicy.postAfterFrame {
-                                            browserSessionLifecycleController.retainOpenersOfLivePopups(
-                                                tabs = browserTabController.tabs,
-                                                selectedTabId = browserTabController.selectedTabId,
-                                            )
+                                            callbacks.onRetainOpenersOfLivePopups()
                                         }
                                     },
                                     onToolbarHorizontalDrag = onToolbarHorizontalDrag,
@@ -697,9 +650,7 @@ private fun MainBrowserContent(
                 }
 
                 BrowserNavDestination.Tabs -> navEntry(key) {
-                    val tabsViewModel: TabsScreenViewModel = koinViewModel {
-                        parametersOf(browserTabController)
-                    }
+                    val tabsViewModel: TabsScreenViewModel = koinViewModel()
                     val tabsUiState by tabsViewModel.uiState.collectAsState()
                     DisposableEffect(Unit) {
                         onDispose { navController.disposeTabs() }
@@ -726,7 +677,7 @@ private fun MainBrowserContent(
                                 }
 
                                 override fun selectTab(tabId: String) {
-                                    browserTabController.selectTab(tabId)
+                                    callbacks.onSelectTab(tabId)
                                     navController.replaceCurrentBrowserTab(tabId)
                                 }
 

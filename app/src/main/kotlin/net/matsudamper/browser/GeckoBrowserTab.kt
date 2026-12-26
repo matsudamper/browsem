@@ -126,7 +126,7 @@ import org.mozilla.geckoview.GeckoView
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun GeckoBrowserTab(
-    browserTab: BrowserTab,
+    uiState: GeckoBrowserTabUiState,
     homepageUrl: String,
     searchTemplate: String,
     translationProvider: TranslationProvider,
@@ -136,7 +136,6 @@ internal fun GeckoBrowserTab(
     googleAiStudioApiKey: String,
     themeColorExtension: ThemeColorWebExtension,
     mediaWebExtension: MediaWebExtension,
-    browserSessionLifecycleController: BrowserSessionLifecycleController,
     tabCount: Int?,
     onInstallExtensionRequest: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -172,6 +171,8 @@ internal fun GeckoBrowserTab(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val browserTab = uiState.browserTab
+    val sessionCallbacks = uiState.sessionCallbacks
     val findInPageWebExtension: FindInPageWebExtension = koinInject()
     val addressRepository: AddressRepository = koinInject()
     val webAppShortcutManager: WebAppShortcutManager = koinInject()
@@ -385,7 +386,7 @@ internal fun GeckoBrowserTab(
     // 前面表示中 (lifecycle >= STARTED) のみ実行する。バックグラウンド中に検知した場合は
     // ここでは何もせず、ON_START 側の safety-net (attachSessionAfterStableSize 内の
     // !session.isOpen チェック) で次回復帰時に復元させる。
-    LaunchedEffect(state, browserTab, browserSessionLifecycleController, lifecycleOwner) {
+    LaunchedEffect(state, browserTab, sessionCallbacks, lifecycleOwner) {
         snapshotFlow { state.sessionRecoveryRequestCount }
             .collectLatest { count ->
                 if (count == 0) return@collectLatest
@@ -397,7 +398,7 @@ internal fun GeckoBrowserTab(
                     return@collectLatest
                 }
                 withContext(Dispatchers.Main.immediate) {
-                    browserSessionLifecycleController.restoreSession(browserTab)
+                    sessionCallbacks.onRestoreSession()
                 }
             }
     }
@@ -436,20 +437,20 @@ internal fun GeckoBrowserTab(
                 "attachSessionAfterStableSize: session closed (crash/kill) → setSession 前に restoreSession で復元" +
                     " session=${session.logKey()}",
             )
-            browserSessionLifecycleController.restoreSession(browserTab)
+            sessionCallbacks.onRestoreSession()
         }
         gecko.setSession(session)
         addressAutofillDelegate.bind(session)
         if (session.isOpen) {
             browserTab.setSessionActive(true)
             // ポップアップを閉じて戻った直後は、拡張機能側のアクティブタブが閉じた子のまま残る
-            browserSessionLifecycleController.notifyExtensionsActiveTab(session)
+            sessionCallbacks.onNotifyExtensionsActiveTab()
             // 別画面へ渡した子が閉じていれば、ここで opener の保持を解く
             currentOnReevaluateOpenerRetention()
         }
         // 復旧で開き直した session は遅延初回ロードが未消費のまま残ることがある。
         // サイズは安定しているのでここで実行する (未設定なら何もしない)。
-        browserSessionLifecycleController.performInitialLoadIfPending(browserTab)
+        sessionCallbacks.onPerformInitialLoadIfPending()
         compositeCountAtAttach = state.firstCompositeCount
         surfaceResumeState = SurfaceResumeState.ACTIVE
     }
@@ -571,7 +572,7 @@ internal fun GeckoBrowserTab(
             gecko.releaseSession()
             // window.open の関係に参加している session は閉じない。開き直せなくなるか、
             // opener との結び付きが失われる。
-            if (browserSessionLifecycleController.canRecreateSession(browserTab)) {
+            if (sessionCallbacks.canRecreateSession()) {
                 runCatching { session.close() }
             }
             gecko.visibility = View.INVISIBLE
@@ -682,7 +683,7 @@ internal fun GeckoBrowserTab(
             "playback stopped while stopped: releaseSession + INVISIBLE" +
                 " state=$surfaceResumeState session=${session.logKey()}",
         )
-        browserSessionLifecycleController.pauseSession(browserTab)
+        sessionCallbacks.onPauseSession()
         addressAutofillDelegate.unbindBeforeViewRelease(session)
         target.releaseSession()
         currentOnReevaluateOpenerRetention()
@@ -779,7 +780,7 @@ internal fun GeckoBrowserTab(
                             )
                             // window.open のポップアップを別画面へ渡した opener は止めない。
                             // 止めると決済ウィンドウなどが window.opener 越しに親へ戻れなくなる。
-                            browserSessionLifecycleController.pauseSession(browserTab)
+                            sessionCallbacks.onPauseSession()
                             // best-effort capture（非同期 GeckoResult、release 後に失敗する可能性あり）。
                             state.captureTabPreview(target)
                             // surface 再作成時の自動 compositor resume を防ぐため即 detach。
@@ -824,7 +825,7 @@ internal fun GeckoBrowserTab(
                             )
                             // 不可視になったので Mozilla の契約どおり deactivate してよい。
                             // ただし live popup の opener は JS を止めない。
-                            browserSessionLifecycleController.pauseSession(browserTab)
+                            sessionCallbacks.onPauseSession()
                             addressAutofillDelegate.unbindBeforeViewRelease(session)
                             target.releaseSession()
                             // View から外れると Gecko が opener を inactive にするため保持し直す。
@@ -1096,7 +1097,7 @@ internal fun GeckoBrowserTab(
         // MediaSession の初回イベントを取りこぼさないよう、ページ読み込み前に delegate を設定する。
         session.mediaSessionDelegate = mediaSessionDelegate
 
-        browserSessionLifecycleController.restoreSession(browserTab)
+        sessionCallbacks.onRestoreSession()
 
         onDispose {
             addressAutofillCoordinator.detach(session)
@@ -1140,13 +1141,13 @@ internal fun GeckoBrowserTab(
     // geckoView は AndroidView factory で後から確定するので key にして再起動させる。
     LaunchedEffect(session, browserTab, geckoView) {
         val gv = geckoView ?: return@LaunchedEffect
-        if (!browserSessionLifecycleController.hasPendingInitialLoad(browserTab)) {
+        if (!sessionCallbacks.hasPendingInitialLoad()) {
             return@LaunchedEffect
         }
         val startTimeMs = SystemClock.elapsedRealtime()
         fun scheduleInitialLoad() {
             gv.postOnAnimation {
-                if (!browserSessionLifecycleController.hasPendingInitialLoad(browserTab)) {
+                if (!sessionCallbacks.hasPendingInitialLoad()) {
                     return@postOnAnimation
                 }
                 val elapsed = SystemClock.elapsedRealtime() - startTimeMs
@@ -1156,7 +1157,7 @@ internal fun GeckoBrowserTab(
                     scheduleInitialLoad()
                     return@postOnAnimation
                 }
-                browserSessionLifecycleController.performInitialLoadIfPending(browserTab)
+                sessionCallbacks.onPerformInitialLoadIfPending()
             }
         }
         scheduleInitialLoad()

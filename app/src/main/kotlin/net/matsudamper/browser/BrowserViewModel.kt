@@ -43,7 +43,6 @@ import net.matsudamper.browser.data.resolvedBrowserSettings
 import net.matsudamper.browser.data.resolvedInputAutoZoomEnabled
 import net.matsudamper.browser.feature.media.MediaWebExtension
 import net.matsudamper.browser.feature.mocklocation.MockLocationWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.ui.tabs.ProfileSwitcherUiState
@@ -63,6 +62,10 @@ internal data class BrowserAppUiState(
     val profileSwitcher: ProfileSwitcherUiState,
     /** タブ一覧から開くプロファイル管理ダイアログの状態。選択・削除しても一覧を閉じない */
     val tabsProfileSwitcher: ProfileSwitcherUiState,
+    /** タブ ID をキーにした、開いているタブの表示状態 */
+    val tabs: Map<String, GeckoBrowserTabUiState>,
+    val selectedTabId: String?,
+    val tabsRestored: Boolean,
     val callbacks: Callbacks,
 ) {
     @Stable
@@ -83,6 +86,27 @@ internal data class BrowserAppUiState(
         fun onCreateTabForNewSession(url: String, openerTabId: String): BrowserTab
         fun onExternalDownloadDialogResolved(tabId: String)
         fun onMoveTabToProfile(tabId: String, url: String, profileId: ProfileId)
+        fun onSelectTab(tabId: String)
+
+        /** 表示しようとしたタブが [tabs] に無いときに呼ぶ。閉じたタブでなければ復元完了を待って作成する */
+        suspend fun onTabMissing(tabId: String)
+
+        /** タブを閉じ、次に表示するタブ ID を返す。表示できるタブが残らない場合は null */
+        fun onCloseTab(tabId: String): String?
+
+        /** タブを閉じ、開いた元のタブが残っていればその ID を、無ければ次に表示するタブ ID を返す */
+        fun onCloseTabAndBackToOpener(tabId: String): String?
+
+        /** 別画面へ渡したポップアップが生きている間、開いた元のタブを止めないよう保持し直す */
+        fun onRetainOpenersOfLivePopups()
+
+        fun findTabSecurityInfo(tabId: String): TabSecurityInfo?
+
+        /** Activity が閉じる直前に、表示中の外部タブを次回起動で復元されないよう片付ける */
+        suspend fun onCleanupSelectedExternalTabOnActivityFinish()
+
+        /** 拡張機能が要求したタブを作成し、そのセッションを返す */
+        suspend fun onCreateExtensionRequestedTab(url: String, active: Boolean): GeckoSession
 
         /** ホームページを開くタブを作成し、そのタブ ID を返す。[groupId] が null のときはグループを指定しない */
         suspend fun onCreateHomepageTab(
@@ -109,6 +133,9 @@ private data class ViewModelState(
     val logicSettings: BrowserLogicSettings? = null,
     val profiles: List<ProfileData> = listOf(),
     val profileTabCounts: Map<ProfileId, Int> = mapOf(),
+    val browserTabs: List<BrowserTab> = listOf(),
+    val selectedTabId: String? = null,
+    val tabsRestored: Boolean = false,
 )
 
 internal data class ExternalTabFinishCleanup(
@@ -118,9 +145,8 @@ internal data class ExternalTabFinishCleanup(
 
 @Stable
 internal class BrowserViewModel(
-    val runtime: GeckoRuntime,
-    val themeColorExtension: ThemeColorWebExtension,
-    val mediaWebExtension: MediaWebExtension,
+    private val runtime: GeckoRuntime,
+    private val mediaWebExtension: MediaWebExtension,
     private val settingsRepository: SettingsRepository,
     private val tabRepository: TabRepository,
     private val tabGroupRepository: TabGroupRepository,
@@ -132,15 +158,17 @@ internal class BrowserViewModel(
     private val applicationScope: CoroutineScope,
     private val backgroundSessionSuspender: BackgroundSessionSuspender,
     private val customTabProfileDeletionNotifier: CustomTabProfileDeletionNotifier,
+    private val mainBrowserSessionHolder: MainBrowserSessionHolder,
 ) : ViewModel() {
-    val browserTabController = BrowserTabController(
+    private val browserTabController = BrowserTabController(
         tabRepository = tabRepository,
         tabGroupRepository = tabGroupRepository,
         profileRepository = profileRepository,
         isSinglePage = false,
         persistenceScope = applicationScope,
     )
-    val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
+    private val browserSessionLifecycleController = BrowserSessionLifecycleController(runtime)
+    private val tabUiStateOwner = GeckoBrowserTabUiStateOwner(browserSessionLifecycleController)
 
     init {
         browserTabController.onTabListChanged = {
@@ -169,7 +197,7 @@ internal class BrowserViewModel(
     }
 
     // タブ復元完了シグナル。BrowserTabController が内部で管理し、構成変更後も有効。
-    val setupComplete: Deferred<Unit> get() = browserTabController.restoreComplete
+    private val setupComplete: Deferred<Unit> get() = browserTabController.restoreComplete
 
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -223,6 +251,45 @@ internal class BrowserViewModel(
             moveTabToProfile(tabId, url, profileId)
         }
 
+        override fun onSelectTab(tabId: String) {
+            browserTabController.selectTab(tabId)
+        }
+
+        override suspend fun onTabMissing(tabId: String) {
+            createMissingTabIfNotClosed(tabId)
+        }
+
+        override fun onCloseTab(tabId: String): String? {
+            return browserTabController.closeTab(tabId)
+        }
+
+        override fun onCloseTabAndBackToOpener(tabId: String): String? {
+            val openerTabId = browserTabController.findTab(tabId)?.openerTabId
+            val fallbackTabId = browserTabController.closeTab(tabId)
+            return openerTabId
+                ?.takeIf { browserTabController.findTab(it) != null }
+                ?: fallbackTabId
+        }
+
+        override fun onRetainOpenersOfLivePopups() {
+            browserSessionLifecycleController.retainOpenersOfLivePopups(
+                tabs = browserTabController.tabs,
+                selectedTabId = browserTabController.selectedTabId,
+            )
+        }
+
+        override fun findTabSecurityInfo(tabId: String): TabSecurityInfo? {
+            return browserTabController.findTab(tabId)?.securityInfo
+        }
+
+        override suspend fun onCleanupSelectedExternalTabOnActivityFinish() {
+            cleanupSelectedExternalTabOnActivityFinishIfNeeded()
+        }
+
+        override suspend fun onCreateExtensionRequestedTab(url: String, active: Boolean): GeckoSession {
+            return createExtensionRequestedTab(url = url, active = active)
+        }
+
         override suspend fun onCreateHomepageTab(
             insertAfterSelectedTab: Boolean,
             profileId: ProfileId?,
@@ -263,6 +330,16 @@ internal class BrowserViewModel(
             settingsRepository.settings.collectLatest { settings ->
                 viewModelStateFlow.update {
                     it.copy(logicSettings = settings.resolvedBrowserSettings().toLogicSettings())
+                }
+            }
+        }
+        viewModelScope.launch {
+            browserTabController.tabStoreState.collect { tabStoreState ->
+                viewModelStateFlow.update {
+                    it.copy(
+                        browserTabs = browserTabController.tabs.toList(),
+                        selectedTabId = tabStoreState.selectedTabId,
+                    )
                 }
             }
         }
@@ -328,6 +405,7 @@ internal class BrowserViewModel(
             tabGroupRepository.createDefaultGroupIfEmpty(
                 browserTabController.tabs.map { it.tabId },
             )
+            viewModelStateFlow.update { it.copy(tabsRestored = true) }
             eventHandler.trySend { it.onTabsRestored(tabId) }
         }
     }
@@ -342,7 +420,7 @@ internal class BrowserViewModel(
      * アクティブグループ (最初のグループになりがち) へ自動割当されてしまう。
      * 外部 Intent からのタブ作成 (BrowserApp.kt) と同じ手順。
      */
-    suspend fun createExtensionRequestedTab(
+    private suspend fun createExtensionRequestedTab(
         url: String,
         active: Boolean,
     ): GeckoSession {
@@ -368,7 +446,7 @@ internal class BrowserViewModel(
         }
     }
 
-    suspend fun restoreTabs(): String {
+    private suspend fun restoreTabs(): String {
         val currentSettings = viewModelStateFlow
             .map { state -> state.logicSettings }
             .filterNotNull()
@@ -393,8 +471,33 @@ internal class BrowserViewModel(
                 onSelect = ::switchProfileKeepingTabsScreen,
                 onDelete = ::deleteProfileKeepingTabsScreen,
             ),
+            tabs = tabUiStateOwner.resolve(browserTabs),
+            selectedTabId = selectedTabId,
+            tabsRestored = tabsRestored,
             callbacks = uiCallbacks,
         )
+    }
+
+    private suspend fun createMissingTabIfNotClosed(tabId: String) {
+        /*
+         * closeTab で閉じたタブは再作成しない。
+         * NavDisplay の遷移アニメーション中に画面が残っている間に
+         * 再コンポーズされてもホームページタブを作らないようにする。
+         */
+        if (browserTabController.findTab(tabId) != null || browserTabController.wasTabClosed(tabId)) return
+        /*
+         * プロセス死後の savedInstanceState 復元時は画面が compose される時点で
+         * タブ復元がまだ完了していない。復元完了前に getOrCreateTab を呼ぶと、空の registry に
+         * ホームページタブが sortOrder=0 で永続化されてしまう。
+         * 復元完了を待ってから存在確認し、それでも存在しない場合のみ作成する。
+         */
+        browserTabController.restoreComplete.await()
+        if (browserTabController.findTab(tabId) == null && !browserTabController.wasTabClosed(tabId)) {
+            browserTabController.getOrCreateTab(
+                tabId = tabId,
+                homepageUrl = currentHomepageUrl(),
+            )
+        }
     }
 
     private fun buildProfileSwitcher(
@@ -686,8 +789,12 @@ internal class BrowserViewModel(
     private val externalTabCleanupMutex = Mutex()
     private var externalTabFinishCleanupJob: Deferred<Unit>? = null
 
-    val externalTabIds: StateFlow<Set<String>> = externalTabIdsFlow.asStateFlow()
-    val externalTabInitialUrls: StateFlow<Map<String, String>> = externalTabInitialUrlsFlow.asStateFlow()
+    private val mainBrowserSession = MainBrowserSession(
+        tabController = browserTabController,
+        sessionLifecycleController = browserSessionLifecycleController,
+        externalTabIds = externalTabIdsFlow.asStateFlow(),
+        externalTabInitialUrls = externalTabInitialUrlsFlow.asStateFlow(),
+    ).also { mainBrowserSessionHolder.attach(it) }
 
     /**
      * 外部タブ登録時に呼ぶ。呼び出し時点の selectedTabId（= 外部タブ開封前のタブ）を記録する。
@@ -715,7 +822,7 @@ internal class BrowserViewModel(
      * 外部ダウンロードタブの確認ダイアログで確定/キャンセルされた後に呼ぶ。
      * タブを閉じ、デフォルトグループの最後のタブへ遷移するためのタブ ID を返す。
      */
-    suspend fun finishExternalDownloadTab(tabId: String): String? {
+    private suspend fun finishExternalDownloadTab(tabId: String): String? {
         return externalTabCleanupMutex.withLock {
             if (!externalTabPreviousTabs.containsKey(tabId)) {
                 return@withLock null
@@ -746,7 +853,7 @@ internal class BrowserViewModel(
      * 外部タブを開く前のタブが存在すればそれを、なければ他の任意のタブを返す。
      * 他にタブが存在しない場合は null。
      */
-    fun resolveBackTargetForExternalTab(tabId: String): String? {
+    private fun resolveBackTargetForExternalTab(tabId: String): String? {
         val previousTabId = externalTabPreviousTabs[tabId]
         return if (previousTabId != null && browserTabController.findTab(previousTabId) != null) {
             previousTabId
@@ -759,7 +866,7 @@ internal class BrowserViewModel(
      * Activity 終了時に永続化から外すべき外部タブ情報を返す。
      * システム既定の戻る処理を使うため、UI 側で BackHandler は消費しない。
      */
-    fun snapshotSelectedExternalTabFinishCleanup(): ExternalTabFinishCleanup? {
+    private fun snapshotSelectedExternalTabFinishCleanup(): ExternalTabFinishCleanup? {
         val selectedTabId = browserTabController.selectedTabId ?: return null
         if (!externalTabPreviousTabs.containsKey(selectedTabId)) {
             return null
@@ -783,7 +890,7 @@ internal class BrowserViewModel(
      * プロセス寿命のスコープで起動する。launch だと DB 削除の失敗が未捕捉例外として
      * プロセスを落とすため、async にして呼び出し元の await へ例外を返す。
      */
-    suspend fun cleanupSelectedExternalTabOnActivityFinishIfNeeded() {
+    private suspend fun cleanupSelectedExternalTabOnActivityFinishIfNeeded() {
         val runningJob = externalTabFinishCleanupJob?.takeIf { it.isActive }
         if (runningJob != null) {
             runningJob.await()
@@ -824,6 +931,7 @@ internal class BrowserViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        mainBrowserSessionHolder.detach(mainBrowserSession)
         browserTabController.close()
     }
 }
@@ -831,6 +939,9 @@ internal class BrowserViewModel(
 private fun BrowserLogicSettings.toBrowserAppUiState(
     profileSwitcher: ProfileSwitcherUiState,
     tabsProfileSwitcher: ProfileSwitcherUiState,
+    tabs: Map<String, GeckoBrowserTabUiState>,
+    selectedTabId: String?,
+    tabsRestored: Boolean,
     callbacks: BrowserAppUiState.Callbacks,
 ): BrowserAppUiState = BrowserAppUiState(
     themeMode = themeMode,
@@ -843,6 +954,9 @@ private fun BrowserLogicSettings.toBrowserAppUiState(
     googleAiStudioApiKey = googleAiStudioApiKey,
     profileSwitcher = profileSwitcher,
     tabsProfileSwitcher = tabsProfileSwitcher,
+    tabs = tabs,
+    selectedTabId = selectedTabId,
+    tabsRestored = tabsRestored,
     callbacks = callbacks,
 )
 

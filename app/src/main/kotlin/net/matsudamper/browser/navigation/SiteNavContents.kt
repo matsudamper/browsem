@@ -9,8 +9,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.receiveAsFlow
-import net.matsudamper.browser.BrowserTabController
 import net.matsudamper.browser.OuterNavActions
+import net.matsudamper.browser.TabSecurityInfo
 import net.matsudamper.browser.data.forminput.FormInputOrigin
 import net.matsudamper.browser.screen.siteforminput.SiteFormInputFieldScreenViewModel
 import net.matsudamper.browser.screen.siteforminput.SiteFormInputPathScreenViewModel
@@ -49,20 +49,18 @@ internal fun SiteSettingsListNavContent(navActions: OuterNavActions) {
 internal fun SiteSettingsNavContent(
     key: AppDestination.SiteSettings,
     navActions: OuterNavActions,
-    browserTabController: BrowserTabController,
+    findTabSecurityInfo: (tabId: String) -> TabSecurityInfo?,
 ) {
     val formInputOrigin = FormInputOrigin(
         scheme = key.scheme,
         host = key.host,
         port = key.port,
     )
-    val params = remember(key, browserTabController) {
+    val params = remember(key) {
         SiteSettingsScreenParams(
             host = key.host,
             formInputOrigin = formInputOrigin,
-            securityInfo = key.tabId
-                ?.let { browserTabController.findTab(it) }
-                ?.securityInfo,
+            securityInfo = key.tabId?.let { findTabSecurityInfo(it) },
         )
     }
     val siteSettingsViewModel: SiteSettingsScreenViewModel = koinViewModel { parametersOf(params) }
