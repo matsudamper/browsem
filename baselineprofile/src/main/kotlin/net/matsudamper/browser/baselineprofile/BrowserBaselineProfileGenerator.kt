@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,16 +32,16 @@ class BrowserBaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.openTabsScreenAndReturn() {
-        waitForTestTag(AppTestTags.OpenTabsButton).click()
-        waitForTestTag(AppTestTags.AddTabButton)
+        waitForTestTag(BrowserToolbarTestTags.OpenTabsButton.testTag).click()
+        waitForTestTag(TabsScreenTestTags.AddTabButton.testTag)
         device.pressBack()
-        waitForTestTag(AppTestTags.OpenTabsButton)
+        waitForTestTag(BrowserToolbarTestTags.OpenTabsButton.testTag)
     }
 
-    private fun MacrobenchmarkScope.waitForTestTag(tag: AppTestTags): UiObject2 {
+    private fun MacrobenchmarkScope.waitForTestTag(testTag: String): UiObject2 {
         return checkNotNull(
-            device.wait(Until.findObject(By.res(tag.testTag)), UI_TIMEOUT_MILLIS),
-        ) { "UI が表示されない: ${tag.testTag}" }
+            device.wait(Until.findObject(By.res(testTag)), UI_TIMEOUT_MILLIS),
+        ) { "UI が表示されない: $testTag" }
     }
 
     private companion object {

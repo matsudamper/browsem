@@ -51,4 +51,5 @@ dependencies {
     implementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.test.uiautomator)
     implementation(libs.junit4)
+    implementation(project(":ui:test-tags"))
 }

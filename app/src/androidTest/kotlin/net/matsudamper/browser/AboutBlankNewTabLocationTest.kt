@@ -25,7 +25,8 @@ import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.time.Duration.Companion.seconds
-import net.matsudamper.browser.ui.tabs.TabsScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
