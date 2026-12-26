@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import net.matsudamper.browser.data.TabGroupId
 import net.matsudamper.browser.data.TabRepository
 
 internal class BrowserTabPersistenceCoordinator(
@@ -61,6 +62,7 @@ internal class BrowserTabPersistenceCoordinator(
         tab: BrowserTab,
         insertIndex: Int,
         selected: Boolean,
+        preferredGroupId: TabGroupId?,
     ) {
         val persistedTab = tab.toPersistedTabState()
         enqueue {
@@ -68,6 +70,7 @@ internal class BrowserTabPersistenceCoordinator(
                 tab = persistedTab,
                 insertIndex = insertIndex,
                 selected = selected,
+                preferredGroupId = preferredGroupId,
             )
         }
     }
@@ -76,6 +79,7 @@ internal class BrowserTabPersistenceCoordinator(
         tab: BrowserTab,
         insertIndex: Int,
         selected: Boolean,
+        preferredGroupId: TabGroupId?,
     ) {
         val tabRepository = tabRepository ?: return
         if (!acceptsNewPersistence) return
@@ -85,6 +89,7 @@ internal class BrowserTabPersistenceCoordinator(
                 tab = persistedTab,
                 insertIndex = insertIndex,
                 selected = selected,
+                preferredGroupId = preferredGroupId,
             )
         }
     }

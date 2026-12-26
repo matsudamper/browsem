@@ -28,6 +28,7 @@ import net.matsudamper.browser.core.TabStoreState
 import net.matsudamper.browser.data.PersistedTabState
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
+import net.matsudamper.browser.data.TabGroupId
 import net.matsudamper.browser.data.TabGroupRepository
 import net.matsudamper.browser.data.TabRepository
 import org.mozilla.geckoview.GeckoSession
@@ -204,6 +205,7 @@ class BrowserTabController(
                         tab = initialTab,
                         insertIndex = 0,
                         selected = true,
+                        preferredGroupId = null,
                     )
                 }
             }
@@ -257,6 +259,7 @@ class BrowserTabController(
                 tab = tab,
                 insertIndex = tabs.indexOf(tab).coerceAtLeast(0),
                 selected = true,
+                preferredGroupId = null,
             )
         }
     }
@@ -326,6 +329,7 @@ class BrowserTabController(
                 tab = tab,
                 insertIndex = insertIndex,
                 selected = shouldSelect,
+                preferredGroupId = null,
             )
             tab
         }
@@ -357,6 +361,7 @@ class BrowserTabController(
             tab = tab,
             insertIndex = insertIndex,
             selected = false,
+            preferredGroupId = null,
         )
         return tab
     }
@@ -402,6 +407,7 @@ class BrowserTabController(
             tab = tab,
             insertIndex = insertIndex,
             selected = false,
+            preferredGroupId = null,
         )
         return tab
     }
@@ -435,6 +441,7 @@ class BrowserTabController(
             tab = tab,
             insertIndex = insertIndex,
             selected = false,
+            preferredGroupId = null,
         )
         return tab
     }
@@ -454,13 +461,14 @@ class BrowserTabController(
      */
     override fun closeTab(tabId: String): String? {
         val nextSelectedTabId = resolveNextSelectedTabInSameProfile(tabId)
+        val groupId = findGroupId(tabId)
         val removed = tabRegistry.remove(tabId) ?: return selectedTabId
         closedTabIds.add(tabId)
         publishRuntimeState(nextSelectedTabId)
         persistenceCoordinator.persistClosedTab(tabId, nextSelectedTabId)
         disposeTab(removed, "タブを閉じました: $tabId")
         onTabListChanged?.invoke()
-        createReplacementTabIfProfileEmptied(removed, nextSelectedTabId)
+        createReplacementTabIfProfileEmptied(removed, nextSelectedTabId, groupId)
         return selectedTabId
     }
 
@@ -494,18 +502,19 @@ class BrowserTabController(
         confirmClosedTab()
         val resolvedNextSelectedTabId = nextSelectedTabId ?: resolveNextSelectedTabInSameProfile(tabId)
         val index = tabs.indexOfFirst { it.tabId == tabId }
+        val groupId = findGroupId(tabId)
         val removed = tabRegistry.remove(tabId)
         if (removed == null) {
             return selectedTabId
         }
         // タブ数の表示が遅れないよう一覧・永続化からは即時に削除するが、
         // Undo で履歴ごと復元できるようセッションは破棄せず保持する
-        detachedTab = DetachedTab(tab = removed, index = index)
+        detachedTab = DetachedTab(tab = removed, index = index, groupId = groupId)
         closedTabIds.add(tabId)
         publishRuntimeState(resolvedNextSelectedTabId)
         persistenceCoordinator.persistClosedTab(tabId, resolvedNextSelectedTabId)
         onTabListChanged?.invoke()
-        createReplacementTabIfProfileEmptied(removed, resolvedNextSelectedTabId)
+        createReplacementTabIfProfileEmptied(removed, resolvedNextSelectedTabId, groupId)
         return selectedTabId
     }
 
@@ -531,10 +540,22 @@ class BrowserTabController(
      * 閉じたタブのプロファイルにタブが残らず、かつ別プロファイルにはタブが残る場合、
      * 同じプロファイルの新規タブを作って選択する。selectedTabId が別プロファイルへ倒れるのを防ぐ
      */
-    private fun createReplacementTabIfProfileEmptied(closedTab: BrowserTab, nextSelectedTabId: String?) {
+    private fun createReplacementTabIfProfileEmptied(
+        closedTab: BrowserTab,
+        nextSelectedTabId: String?,
+        closedTabGroupId: TabGroupId?,
+    ) {
         if (nextSelectedTabId != null || tabRegistry.isEmpty()) return
         val profileId = ProfileId.fromGeckoContextId(closedTab.session.settings.contextId)
-        createAndAppendInitialTab(homepageUrlForReplacementTab, profileId = profileId)
+        createAndAppendInitialTab(
+            homepageUrlForReplacementTab,
+            profileId = profileId,
+            preferredGroupId = closedTabGroupId,
+        )
+    }
+
+    private fun findGroupId(tabId: String): TabGroupId? {
+        return _tabStoreState.value.tabGroupAssignments[tabId]?.let(::TabGroupId)
     }
 
     override fun undoCloseTab(): String? {
@@ -547,6 +568,7 @@ class BrowserTabController(
             tab = detached.tab,
             insertIndex = detached.index,
             selected = false,
+            preferredGroupId = detached.groupId,
         )
         // closeTab の永続化でサムネイルが削除されているため保存し直す
         persistenceCoordinator.persistPreviewBitmap(detached.tab.tabId, detached.tab.previewBitmap)
@@ -578,6 +600,7 @@ class BrowserTabController(
         homepageUrl: String,
         persist: Boolean = true,
         profileId: ProfileId = activeProfileId,
+        preferredGroupId: TabGroupId? = null,
     ): BrowserTab {
         val tab = createRegisteredTab(
             tabId = UUID.randomUUID().toString(),
@@ -593,6 +616,7 @@ class BrowserTabController(
                 tab = tab,
                 insertIndex = 0,
                 selected = true,
+                preferredGroupId = preferredGroupId,
             )
         }
         return tab
@@ -712,6 +736,8 @@ class BrowserTabController(
         val tab: BrowserTab,
         /** 復元時に元の位置へ戻すための、閉じる前のタブ一覧上のインデックス */
         val index: Int,
+        /** 閉鎖の永続化で行ごと所属が消えるため、復元時に元のグループへ戻すために持つ */
+        val groupId: TabGroupId?,
     )
 
     private data class RestoredTabs(
