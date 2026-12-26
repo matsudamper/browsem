@@ -1,0 +1,288 @@
+package net.matsudamper.browser.ui.tabs
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * タブ一覧を開く直前まで表示していたページ。
+ * タブ一覧はこのページを選択中タブのカードへ縮小させながら現れる。
+ *
+ * @param image ページの見た目。取得できなかった場合は null で完了する
+ */
+@Stable
+class TabsScreenOpeningPage(
+    val boundsInWindow: Rect,
+    val image: Deferred<ImageBitmap?>,
+)
+
+/**
+ * ページとタブ一覧のカードの間で拡大縮小する遷移の状態。
+ * タブ一覧が表示されていない間も、ページの表示位置を覚えておくために保持し続ける。
+ */
+@Stable
+class TabsScreenTransitionState {
+    internal var openingPage: TabsScreenOpeningPage? by mutableStateOf(null)
+        private set
+
+    private var pageBoundsInWindow: Rect? = null
+    private val tabCardPreviews = mutableStateMapOf<String, TabCardPreview>()
+
+    internal val tabCardPreviewRegistry = object : TabCardPreviewRegistry {
+        override fun previewListener(tabId: String): TabCardPreviewListener {
+            return tabCardPreviews.getOrPut(tabId) { TabCardPreview() }
+        }
+
+        override fun removePreview(tabId: String) {
+            tabCardPreviews.remove(tabId)
+        }
+    }
+
+    /** タブ一覧を開く直前に呼ぶ。次に表示されるタブ一覧は [page] をカードへ縮小させながら現れる */
+    fun open(page: TabsScreenOpeningPage?) {
+        openingPage = page
+        if (page != null) {
+            pageBoundsInWindow = page.boundsInWindow
+        }
+    }
+
+    /**
+     * タブ一覧を閉じて [tabId] のページを表示するとき、カードをページへ拡大する遷移を再生できるか。
+     * true の場合、タブ一覧を [TabsScreenTransitionDefaults.EXPAND_HOLD_MILLIS] の間は最前面に残す必要がある。
+     */
+    fun canExpandToPage(tabId: String): Boolean = expandingPage(tabId) != null
+
+    internal fun consumeOpeningPage() {
+        openingPage = null
+    }
+
+    internal fun cardPreviewBoundsInWindow(tabId: String): Rect? = tabCardPreviews[tabId]?.boundsInWindow
+
+    internal fun expandingPage(tabId: String): TabsPageSnapshot? {
+        val pageBounds = pageBoundsInWindow ?: return null
+        val image = tabCardPreviews[tabId]?.image ?: return null
+        return TabsPageSnapshot(image = image.asImageBitmap(), pageBoundsInWindow = pageBounds)
+    }
+
+
+    private class TabCardPreview : TabCardPreviewListener {
+        var boundsInWindow: Rect? by mutableStateOf(null)
+        var image: Bitmap? = null
+
+        override fun onPositioned(boundsInWindow: Rect) {
+            this.boundsInWindow = boundsInWindow
+        }
+
+        override fun onImageChanged(image: Bitmap?) {
+            this.image = image
+        }
+    }
+}
+
+object TabsScreenTransitionDefaults {
+    /**
+     * [TabsScreenOpeningPage] を渡してタブ一覧を開いてから、タブ一覧が不透明になるまでの最大時間。
+     * この間は直前のページを背後に表示し続ける必要がある。
+     */
+    const val SHRINK_HOLD_MILLIS: Int = PAGE_IMAGE_WAIT_MILLIS + CONTENT_FADE_MILLIS + 50
+
+    /** タブ一覧を閉じてから、カードがページの大きさへ拡大し終えるまでの時間 */
+    const val EXPAND_HOLD_MILLIS: Int = PAGE_RESIZE_MILLIS
+}
+
+@Stable
+internal interface TabCardPreviewRegistry {
+    fun previewListener(tabId: String): TabCardPreviewListener
+    fun removePreview(tabId: String)
+}
+
+@Stable
+internal interface TabCardPreviewListener {
+    fun onPositioned(boundsInWindow: Rect)
+    fun onImageChanged(image: Bitmap?)
+}
+
+internal object PreviewTabCardPreviewRegistry : TabCardPreviewRegistry, TabCardPreviewListener {
+    override fun previewListener(tabId: String): TabCardPreviewListener = this
+    override fun removePreview(tabId: String) = Unit
+    override fun onPositioned(boundsInWindow: Rect) = Unit
+    override fun onImageChanged(image: Bitmap?) = Unit
+}
+
+private const val PAGE_IMAGE_WAIT_MILLIS: Int = 200
+private const val CONTENT_FADE_MILLIS: Int = 100
+private const val PAGE_RESIZE_MILLIS: Int = 300
+
+internal class TabsPageSnapshot(
+    val image: ImageBitmap,
+    val pageBoundsInWindow: Rect,
+)
+
+@Stable
+internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
+    val contentAlpha = Animatable(if (playsOpening) 0f else 1f)
+
+    /** 0 でページの大きさ、1 でカードのプレビューの大きさ */
+    val cardFraction = Animatable(0f)
+
+    var transitionImage: TabsPageSnapshot? by mutableStateOf(null)
+        private set
+
+    suspend fun playOpening(openingPage: TabsScreenOpeningPage, cardBoundsInWindow: () -> Rect?) {
+        val image = withTimeoutOrNull(PAGE_IMAGE_WAIT_MILLIS.toLong()) {
+            val image = openingPage.image.await()
+            if (image != null) {
+                snapshotFlow(cardBoundsInWindow).filterNotNull().first()
+            }
+            image
+        }
+        if (image != null) {
+            cardFraction.snapTo(0f)
+            transitionImage = TabsPageSnapshot(image = image, pageBoundsInWindow = openingPage.boundsInWindow)
+        }
+        coroutineScope {
+            launch { contentAlpha.animateTo(1f, tween(CONTENT_FADE_MILLIS)) }
+            if (image != null) {
+                launch { cardFraction.animateTo(1f, resizeSpec) }
+            }
+        }
+        transitionImage = null
+    }
+
+    suspend fun playClosing(expandingPage: TabsPageSnapshot?) {
+        contentAlpha.snapTo(1f)
+        if (expandingPage == null) {
+            transitionImage = null
+        } else {
+            cardFraction.snapTo(1f)
+            transitionImage = expandingPage
+            cardFraction.animateTo(0f, resizeSpec)
+        }
+    }
+
+    suspend fun showWithoutAnimation() {
+        transitionImage = null
+        contentAlpha.snapTo(1f)
+    }
+
+    private companion object {
+        val resizeSpec = tween<Float>(PAGE_RESIZE_MILLIS, easing = FastOutSlowInEasing)
+    }
+}
+
+@Composable
+internal fun TabsPageTransitionImage(
+    transitionImage: TabsPageSnapshot,
+    cardBoundsInWindow: () -> Rect?,
+    cardFraction: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    Image(
+        bitmap = transitionImage.image,
+        contentDescription = null,
+        // カードの大きさのときにカードのプレビューと同じ見え方になるよう、TabCard と同じ切り抜きにする
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val boundsInWindow = lerp(
+                    transitionImage.pageBoundsInWindow,
+                    cardBoundsInWindow() ?: transitionImage.pageBoundsInWindow,
+                    cardFraction(),
+                )
+                val placeable = measurable.measure(
+                    Constraints.fixed(
+                        width = boundsInWindow.width.roundToInt().coerceAtLeast(0),
+                        height = boundsInWindow.height.roundToInt().coerceAtLeast(0),
+                    ),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val originInWindow = coordinates?.positionInWindow() ?: Offset.Zero
+                    placeable.place(
+                        x = (boundsInWindow.left - originInWindow.x).roundToInt(),
+                        y = (boundsInWindow.top - originInWindow.y).roundToInt(),
+                    )
+                }
+            }
+            .graphicsLayer {
+                clip = true
+                shape = RoundedCornerShape(lerp(0.dp, TabsLayoutDefaults.previewCornerRadius, cardFraction()))
+            },
+    )
+}
+
+@Composable
+@Preview(name = "ページとカードの間で拡大縮小する途中", widthDp = 360, heightDp = 640)
+private fun PreviewTabsPageTransitionImage() {
+    val density = LocalDensity.current
+    val pageBounds = with(density) { Rect(0f, 56.dp.toPx(), 360.dp.toPx(), 640.dp.toPx()) }
+    val cardPreviewBounds = with(density) {
+        Rect(16.dp.toPx(), 160.dp.toPx(), 170.dp.toPx(), 270.dp.toPx())
+    }
+    val image = remember(pageBounds) {
+        ImageBitmap(pageBounds.width.roundToInt(), pageBounds.height.roundToInt()).also { bitmap ->
+            CanvasDrawScope().draw(
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                canvas = Canvas(bitmap),
+                size = pageBounds.size,
+            ) {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFFFB300))))
+                drawCircle(Color.White, radius = size.minDimension / 4)
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        TabsPageTransitionImage(
+            transitionImage = TabsPageSnapshot(image = image, pageBoundsInWindow = pageBounds),
+            cardBoundsInWindow = { cardPreviewBounds },
+            cardFraction = { 0.5f },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}

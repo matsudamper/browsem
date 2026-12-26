@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -55,7 +54,7 @@ private fun PreviewTabCardShortTitle() {
         tab = previewTabData(id = "1", title = "Google"),
         selected = false,
         bitmapCache = LruCache(1),
-        onPreviewPositioned = null,
+        previewListener = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -72,7 +71,7 @@ private fun PreviewTabCardLongTitle() {
         ),
         selected = false,
         bitmapCache = LruCache(1),
-        onPreviewPositioned = null,
+        previewListener = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -89,7 +88,7 @@ private fun PreviewTabCardVeryLongTitle() {
         ),
         selected = false,
         bitmapCache = LruCache(1),
-        onPreviewPositioned = null,
+        previewListener = null,
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
@@ -101,7 +100,7 @@ internal fun TabCard(
     tab: TabsScreenTabData,
     selected: Boolean,
     bitmapCache: LruCache<TabPreviewImage, Bitmap>,
-    onPreviewPositioned: ((boundsInWindow: Rect) -> Unit)?,
+    previewListener: TabCardPreviewListener?,
     modifier: Modifier = Modifier,
     selectEnabled: Boolean = true,
 ) {
@@ -178,8 +177,8 @@ internal fun TabCard(
                     .padding(horizontal = 4.dp)
                     .padding(bottom = 4.dp)
                     .then(
-                        if (onPreviewPositioned != null) {
-                            Modifier.onGloballyPositioned { onPreviewPositioned(it.boundsInWindow()) }
+                        if (previewListener != null) {
+                            Modifier.onGloballyPositioned { previewListener.onPositioned(it.boundsInWindow()) }
                         } else {
                             Modifier
                         },
@@ -212,6 +211,13 @@ internal fun TabCard(
                     if (decoded != null) {
                         bitmapCache.put(image, decoded)
                         bitmap = decoded
+                    }
+                }
+
+                if (previewListener != null) {
+                    val currentBitmap = bitmap
+                    LaunchedEffect(previewListener, currentBitmap) {
+                        previewListener.onImageChanged(currentBitmap)
                     }
                 }
 

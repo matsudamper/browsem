@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,8 +93,8 @@ import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.browser.BrowserScreen
 import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.tabs.TabsScreen
-import net.matsudamper.browser.ui.tabs.TabsScreenOpeningDefaults
-import net.matsudamper.browser.ui.tabs.TabsScreenOpeningPage
+import net.matsudamper.browser.ui.tabs.TabsScreenTransitionDefaults
+import net.matsudamper.browser.ui.tabs.TabsScreenTransitionState
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -483,7 +482,7 @@ private fun MainBrowserContent(
     }
 
     val scope = rememberCoroutineScope()
-    var tabsOpeningPage: TabsScreenOpeningPage? by remember { mutableStateOf(null) }
+    val tabsTransitionState = remember { TabsScreenTransitionState() }
 
     suspend fun assignTabToOpenerGroup(tabId: String, openerTabId: String) {
         val openerGroupId = tabGroupRepository.observeTabGroupAssignments()
@@ -552,6 +551,7 @@ private fun MainBrowserContent(
             val default = defaultTransitionSpec<NavKey>()(this)
             val initial = initialState.entries.lastOrNull() ?: return@NavDisplay default
             val target = targetState.entries.lastOrNull() ?: return@NavDisplay default
+            tabsExpandTransition(tabsTransitionState)?.let { return@NavDisplay it }
 
             if (target.contentKey is BrowserNavDestination.Browser && initial.contentKey is BrowserNavDestination.Browser) {
                 val targetBrowser = target.contentKey as BrowserNavDestination.Browser
@@ -575,7 +575,7 @@ private fun MainBrowserContent(
             if (target.contentKey is BrowserNavDestination.Tabs && initial.contentKey is BrowserNavDestination.Browser) {
                 return@NavDisplay ContentTransform(
                     // タブ一覧は縮小させるページ画像が届くまで透明なため、その間は下のページを見せ続ける
-                    initialContentExit = fadeOut(snap(delayMillis = TabsScreenOpeningDefaults.PAGE_HOLD_MILLIS)),
+                    initialContentExit = fadeOut(snap(delayMillis = TabsScreenTransitionDefaults.SHRINK_HOLD_MILLIS)),
                     targetContentEnter = EnterTransition.None,
                 )
             }
@@ -589,7 +589,9 @@ private fun MainBrowserContent(
 
             default
         },
-        popTransitionSpec = { popTransition { height -> -height } },
+        popTransitionSpec = {
+            tabsExpandTransition(tabsTransitionState) ?: popTransition { height -> -height }
+        },
         predictivePopTransitionSpec = { popTransition { height -> -height / 2 } },
         entryProvider = { key: NavKey ->
             when (key) {
@@ -722,7 +724,7 @@ private fun MainBrowserContent(
                                         outerNavActions.openSiteSettings(currentUrl, key.tabId)
                                     },
                                     onOpenTabs = { openingPage ->
-                                        tabsOpeningPage = openingPage
+                                        tabsTransitionState.open(openingPage)
                                         innerBackStack.add(BrowserNavDestination.Tabs)
                                     },
                                     profileSwitcher = profileSwitcher,
@@ -797,10 +799,11 @@ private fun MainBrowserContent(
                     }
                     val tabsUiState by tabsViewModel.uiState.collectAsState()
                     DisposableEffect(Unit) {
-                        onDispose {
-                            navController.disposeTabs()
-                            tabsOpeningPage = null
-                        }
+                        onDispose { navController.disposeTabs() }
+                    }
+                    // NavDisplay の予測型バックはスライドで閉じるため、カードをページへ拡大する遷移で閉じるよう戻る操作を引き取る
+                    BackHandler(enabled = innerBackStack.lastOrNull() is BrowserNavDestination.Tabs) {
+                        navController.back()
                     }
                     LaunchedEffect(tabsViewModel) {
                         tabsViewModel.eventHandler.receiveAsFlow().collect {
@@ -852,8 +855,8 @@ private fun MainBrowserContent(
                     TabsScreen(
                         uiState = tabsUiState,
                         profileSwitcher = uiState.tabsProfileSwitcher,
-                        openingPage = tabsOpeningPage,
-                        onOpeningPageConsumed = { tabsOpeningPage = null },
+                        transitionState = tabsTransitionState,
+                        closingToTabId = (innerBackStack.lastOrNull() as? BrowserNavDestination.Browser)?.tabId,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -890,6 +893,23 @@ internal fun navEntry(
         key = key,
         contentKey = key,
         content = content,
+    )
+}
+
+/**
+ * タブ一覧からページへ切り替わるとき、タブ一覧がカードをページの大きさへ拡大できる場合の遷移。
+ * 拡大し終えるまでタブ一覧を残し、ページは隠しておく。
+ */
+private fun <T : NavKey> AnimatedContentTransitionScope<Scene<T>>.tabsExpandTransition(
+    tabsTransitionState: TabsScreenTransitionState,
+): ContentTransform? {
+    val initial = initialState.entries.lastOrNull() ?: return null
+    val target = targetState.entries.lastOrNull()?.contentKey as? BrowserNavDestination.Browser ?: return null
+    if (initial.contentKey !is BrowserNavDestination.Tabs) return null
+    if (!tabsTransitionState.canExpandToPage(target.tabId)) return null
+    return ContentTransform(
+        initialContentExit = fadeOut(snap(delayMillis = TabsScreenTransitionDefaults.EXPAND_HOLD_MILLIS)),
+        targetContentEnter = fadeIn(snap(delayMillis = TabsScreenTransitionDefaults.EXPAND_HOLD_MILLIS)),
     )
 }
 
