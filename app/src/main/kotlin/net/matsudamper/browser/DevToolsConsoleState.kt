@@ -15,7 +15,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
-import org.mozilla.geckoview.GeckoSession
 
 /**
  * コンソール画面の UiState を組み立てる。
@@ -30,7 +29,8 @@ internal fun rememberDevToolsConsoleUiState(
     val context = LocalContext.current
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val holder = remember(pageCallbacks) {
-        pageCallbacks.createDevToolsConsoleStateHolder(
+        DevToolsConsoleStateHolder(
+            pageCallbacks = pageCallbacks,
             context = context,
             onDismissRequest = { currentOnDismiss() },
         )
@@ -47,8 +47,7 @@ internal fun rememberDevToolsConsoleUiState(
 
 @Stable
 internal class DevToolsConsoleStateHolder(
-    private val session: GeckoSession,
-    private val extension: DevToolsWebExtension,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val context: Context,
     private val onDismissRequest: () -> Unit,
 ) {
@@ -66,7 +65,7 @@ internal class DevToolsConsoleStateHolder(
         override fun onClickExecute() {
             if (isExecuting || scriptText.isBlank()) return
             isExecuting = true
-            extension.executeScript(session, scriptText) {
+            pageCallbacks.onExecuteConsoleScript(scriptText) {
                 isExecuting = false
             }
             scriptText = ""
@@ -74,7 +73,7 @@ internal class DevToolsConsoleStateHolder(
 
         override fun onClickClear() {
             selectedEntry = null
-            extension.clearConsoleEntries(session)
+            pageCallbacks.onClearConsoleEntries()
         }
 
         override fun onClickCloseDetail() {

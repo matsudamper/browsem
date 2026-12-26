@@ -10,14 +10,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.TranslationProvider
-import net.matsudamper.browser.data.crashlog.CrashLogRepository
 import net.matsudamper.browser.translate.PageTranslationCache
-import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.translate.TranslationLanguages
 import net.matsudamper.browser.translate.TranslationPriorityLanguage
 import net.matsudamper.browser.translate.TranslationProgress
 import net.matsudamper.browser.translate.Translator
-import org.mozilla.geckoview.GeckoSession
 
 private const val TAG = "BrowserTabTranslationState"
 
@@ -29,9 +26,7 @@ private const val TAG = "BrowserTabTranslationState"
 @Stable
 internal class BrowserTabTranslationState(
     private val coroutineScope: CoroutineScope,
-    private val pageTranslationWebExtension: PageTranslationWebExtension,
-    private val crashLogRepository: CrashLogRepository,
-    private val session: () -> GeckoSession,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val currentPageUrl: () -> String,
     private val loadOriginalPage: (String) -> Unit,
 ) {
@@ -171,13 +166,9 @@ internal class BrowserTabTranslationState(
             progress = null
             val pageUrl = translationStartUrl ?: currentPageUrl()
             val result = runCatching {
-                PageTranslator(
-                    session = session(),
-                    currentPageUrl = pageUrl,
-                    pageTranslationWebExtension = pageTranslationWebExtension,
+                pageCallbacks.onTranslatePage(
+                    pageUrl = pageUrl,
                     pageTranslationCache = pageTranslationCache,
-                    crashLogRepository = crashLogRepository,
-                ).translatePage(
                     provider = translationProvider,
                     fromLanguage = fromLanguage,
                     toLanguage = toLanguage,
@@ -228,7 +219,7 @@ internal class BrowserTabTranslationState(
         activeProvider = null
         clearBarState()
         if (usedBridge) {
-            pageTranslationWebExtension.stopTranslation(session(), restoreOriginal = revertPage)
+            pageCallbacks.onStopTranslation(restoreOriginal = revertPage)
         } else if (revertPage && savedUrl != null) {
             loadOriginalPage(savedUrl)
         }
@@ -241,7 +232,7 @@ internal class BrowserTabTranslationState(
 
     private fun stopBridgeIfActive(restoreOriginal: Boolean) {
         if (usesPageTranslationBridge(activeProvider)) {
-            pageTranslationWebExtension.stopTranslation(session(), restoreOriginal = restoreOriginal)
+            pageCallbacks.onStopTranslation(restoreOriginal = restoreOriginal)
         }
     }
 

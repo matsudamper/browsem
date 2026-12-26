@@ -40,15 +40,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
-import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteGeolocationState
-import net.matsudamper.browser.data.SiteSettingsRepository
-import net.matsudamper.browser.data.crashlog.CrashLogRepository
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
-import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.semanticsearch.SemanticSearchConfig
-import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.ui.browser.BrowserScreenUiState
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
@@ -69,6 +64,7 @@ private val PAGE_ZOOM_STEPS = listOf(20, 25, 33, 50, 67, 75, 80, 90, 100, 110, 1
 
 @Composable
 internal fun rememberBrowserTabScreenState(
+    browserTab: BrowserTab,
     pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     homepageUrl: String,
     searchTemplate: String,
@@ -84,8 +80,10 @@ internal fun rememberBrowserTabScreenState(
 ): BrowserTabScreenState {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val state = remember(pageCallbacks) {
-        pageCallbacks.createScreenState(
+    val state = remember(browserTab, pageCallbacks) {
+        BrowserTabScreenState(
+            browserTab = browserTab,
+            pageCallbacks = pageCallbacks,
             homepageUrl = homepageUrl,
             searchTemplate = searchTemplate,
             isSinglePageMode = isSinglePageMode,
@@ -127,15 +125,7 @@ internal class BrowserTabScreenState(
     webAppPinnedHost: String? = null,
     onWebAppCrossDomainNavigation: ((String) -> Unit)? = null,
     private val coroutineScope: CoroutineScope,
-    private val geckoDownloadManager: GeckoDownloadManager,
-    internal val findInPageWebExtension: FindInPageWebExtension,
-    internal val devToolsWebExtension: DevToolsWebExtension,
-    private val siteSettingsRepository: SiteSettingsRepository,
-    private val settingsRepository: SettingsRepository,
-    private val webExtensionActionController: WebExtensionActionController,
-    private val pageTranslationWebExtension: PageTranslationWebExtension,
-    private val crashLogRepository: CrashLogRepository,
-    private val webAppShortcutManager: WebAppShortcutManager,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val context: Context,
     private val onRequestDownloadNotificationPermission: suspend () -> Unit = {},
     private val onRequestAndroidPermissions: suspend (Array<String>) -> Array<String> = { emptyArray() },
@@ -189,9 +179,7 @@ internal class BrowserTabScreenState(
 
     val translation = BrowserTabTranslationState(
         coroutineScope = coroutineScope,
-        pageTranslationWebExtension = pageTranslationWebExtension,
-        crashLogRepository = crashLogRepository,
-        session = { session },
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         loadOriginalPage = { url ->
             clearPageLoadError()
@@ -200,15 +188,13 @@ internal class BrowserTabScreenState(
     )
 
     val findInPage = FindInPageState(
-        findInPageWebExtension = findInPageWebExtension,
+        pageCallbacks = pageCallbacks,
         session = { session },
     )
 
     val semanticFindInPage = SemanticFindInPageState(
         coroutineScope = coroutineScope,
-        pageTranslationWebExtension = pageTranslationWebExtension,
-        findInPageWebExtension = findInPageWebExtension,
-        session = { session },
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         semanticSearchConfig = {
             SemanticSearchConfig(
@@ -295,11 +281,11 @@ internal class BrowserTabScreenState(
 
     val webShareFilesState = WebShareFilesState(coroutineScope)
 
-    val sitePermissionDialogState = SitePermissionDialogState(siteSettingsRepository)
+    val sitePermissionDialogState = SitePermissionDialogState(pageCallbacks)
 
     val downloadState = TabDownloadState(
         coroutineScope = coroutineScope,
-        geckoDownloadManager = geckoDownloadManager,
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         onRequestNotificationPermission = onRequestDownloadNotificationPermission,
         onDownloadResolved = { responseUri -> finishExternalDownloadTabIfNeeded(responseUri) },
@@ -424,8 +410,8 @@ internal class BrowserTabScreenState(
             "init previewCaptureReady=$previewCaptureReady (tabId=${browserTab.tabId} hasPreview=${browserTab.previewBitmap?.isNotEmpty() == true} hasSessionState=${browserTab.sessionState.isNotBlank()})",
         )
         coroutineScope.launch {
-            settingsRepository.settings.collect { settings ->
-                extensionActionOrder = settings.extensionActionOrderList
+            pageCallbacks.extensionActionOrder.collect { order ->
+                extensionActionOrder = order
             }
         }
     }
@@ -433,8 +419,7 @@ internal class BrowserTabScreenState(
     /** このタブに対して有効な拡張機能アクションを、ユーザーが決めた並び順で返す */
     val extensionActions: List<WebExtensionActionController.ActionUiState>
         get() = sortByExtensionActionOrder(
-            items = webExtensionActionController.actions(
-                session,
+            items = pageCallbacks.extensionActions(
                 object : WebExtensionActionController.ActionClickHandler {
                     override fun onActionClick(extensionId: String) {
                         onExtensionActionClick(extensionId)
@@ -561,7 +546,7 @@ internal class BrowserTabScreenState(
 
     /** 拡張機能アイコンの短押し。ポップアップを持つ拡張機能はダイアログで表示される */
     fun onExtensionActionClick(extensionId: String) {
-        webExtensionActionController.click(session, extensionId)
+        pageCallbacks.onClickExtensionAction(extensionId)
     }
 
     /** 長押しドラッグ中の並び替え。ドラッグが終わるまでは永続化しない */
@@ -586,13 +571,13 @@ internal class BrowserTabScreenState(
         )
         extensionActionOrder = merged
         coroutineScope.launch {
-            settingsRepository.setExtensionActionOrder(merged)
+            pageCallbacks.onSaveExtensionActionOrder(merged)
         }
     }
 
     /** 拡張機能ポップアップを閉じ、表示に使っていたセッションを破棄する */
     fun dismissExtensionActionPopup() {
-        webExtensionActionController.closePopup(session)
+        pageCallbacks.onCloseExtensionActionPopup()
         extensionActionPopup = null
     }
 
@@ -621,7 +606,7 @@ internal class BrowserTabScreenState(
     /** 開発者ツールダイアログを開き、最新のフォーカス情報を問い合わせる */
     fun openDevTools() {
         showDevTools = true
-        devToolsWebExtension.requestFocusedInput(session)
+        pageCallbacks.onRequestDevToolsFocusedInput()
     }
 
     fun copyFocusedInputId() {
@@ -809,8 +794,7 @@ internal class BrowserTabScreenState(
         )
         val fallbackFavicon = browserTab.faviconBitmap
         coroutineScope.launch {
-            val isPinned = requestPinRegisteredWebAppToHome(
-                webAppShortcutManager = webAppShortcutManager,
+            val isPinned = pageCallbacks.onRequestPinRegisteredWebAppToHome(
                 target = target,
                 fallbackFavicon = fallbackFavicon,
             )
@@ -1430,7 +1414,7 @@ internal class BrowserTabScreenState(
             // 要求（uri が iframe のオリジン）も表示中ページのホストで判定する
             val host = extractSiteHost(currentPageUrl) ?: uri?.let { extractSiteHost(it) }
             val allow = host != null &&
-                runCatching { siteSettingsRepository.getGeolocationState(host) }.getOrNull() ==
+                runCatching { pageCallbacks.findGeolocationState(host) }.getOrNull() ==
                 SiteGeolocationState.SITE_GEOLOCATION_REAL
             if (completed.compareAndSet(false, true)) {
                 onResult(allow)

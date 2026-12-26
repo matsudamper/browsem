@@ -1,6 +1,5 @@
 package net.matsudamper.browser
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
@@ -10,9 +9,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.matsudamper.browser.data.SettingsRepository
+import net.matsudamper.browser.data.SiteGeolocationState
+import net.matsudamper.browser.data.SitePermissionState
 import net.matsudamper.browser.data.SiteSettingsRepository
+import net.matsudamper.browser.data.TranslationProvider
 import net.matsudamper.browser.data.address.AddressRepository
 import net.matsudamper.browser.data.crashlog.CrashLogRepository
+import net.matsudamper.browser.data.download.DownloadRecord
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillDelegate
@@ -22,6 +25,7 @@ import net.matsudamper.browser.feature.forminputautofill.FormInputAutofillCoordi
 import net.matsudamper.browser.feature.media.GeckoMediaSessionDelegate
 import net.matsudamper.browser.feature.media.MediaWebExtension
 import net.matsudamper.browser.feature.mocklocation.MockLocationWebExtension
+import net.matsudamper.browser.feature.networklog.NetworkLogBody
 import net.matsudamper.browser.feature.networklog.NetworkLogEntry
 import net.matsudamper.browser.feature.networklog.NetworkLogStore
 import net.matsudamper.browser.feature.networklog.NetworkLogWebExtension
@@ -29,10 +33,14 @@ import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
 import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
+import net.matsudamper.browser.translate.PageTranslationCache
 import net.matsudamper.browser.translate.PageTranslationWebExtension
-import net.matsudamper.browser.ui.browser.BrowserScreenUiState
+import net.matsudamper.browser.translate.TranslationLanguages
+import net.matsudamper.browser.translate.TranslationProgress
+import net.matsudamper.browser.translate.Translator
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebResponse
 
 internal data class GeckoBrowserTabUiState(
     val browserTab: BrowserTab,
@@ -65,22 +73,6 @@ internal data class GeckoBrowserTabUiState(
         /** 通信ログ上でこのタブを表す ID。拡張機能がタブを特定できるまでは null */
         val networkLogTabId: Flow<Int?>
 
-        fun createScreenState(
-            homepageUrl: String,
-            searchTemplate: String,
-            isSinglePageMode: Boolean,
-            webAppPinnedHost: String?,
-            onWebAppCrossDomainNavigation: ((String) -> Unit)?,
-            coroutineScope: CoroutineScope,
-            context: Context,
-            onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)?,
-            onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)?,
-            onRequestDownloadNotificationPermission: suspend () -> Unit,
-            onRequestAndroidPermissions: suspend (Array<String>) -> Array<String>,
-            externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener?,
-            externalTabInitialUrl: String?,
-        ): BrowserTabScreenState
-
         /** ページからの通知を [listener] で受け取り始める。画面を外すときは [onUnbindPageEvents] を呼ぶ */
         fun onBindPageEvents(listener: PageEventListener)
 
@@ -109,19 +101,92 @@ internal data class GeckoBrowserTabUiState(
             onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
         ): Boolean
 
-        fun createDevToolsConsoleStateHolder(
-            context: Context,
-            onDismissRequest: () -> Unit,
-        ): DevToolsConsoleStateHolder
-
         /** コンソール画面を開いている間だけ、ページ側の console 出力を転送させる */
         fun onSetConsoleWatching(watching: Boolean)
 
-        fun createNetworkLogStateHolder(
-            context: Context,
-            coroutineScope: CoroutineScope,
-            onDismiss: () -> Unit,
-        ): NetworkLogStateHolder
+        fun onExecuteConsoleScript(code: String, onFinished: () -> Unit)
+
+        fun onClearConsoleEntries()
+
+        /** ページでフォーカス中の入力欄を問い合わせる。結果は [PageEventListener.onDevToolsFocusedInputChanged] に届く */
+        fun onRequestDevToolsFocusedInput()
+
+        fun onClearNetworkLog(tabId: Int?)
+
+        fun onRequestNetworkLogBody(
+            requestId: String,
+            url: String,
+            method: String,
+            onResult: (NetworkLogBody) -> Unit,
+        )
+
+        fun onFindInPageSearch(query: String, isRegex: Boolean)
+
+        fun onFindInPageNext()
+
+        fun onFindInPagePrevious()
+
+        fun onFindInPageClear()
+
+        suspend fun onScanSemanticPage(expectedUrl: String?): PageTranslationWebExtension.PageSnapshot
+
+        fun onClearSemanticHighlights()
+
+        suspend fun onTranslatePage(
+            pageUrl: String,
+            pageTranslationCache: PageTranslationCache,
+            provider: TranslationProvider,
+            fromLanguage: String?,
+            toLanguage: String,
+            geminiNanoModelKey: String,
+            onTranslateStateChanged: (Translator.TranslateState) -> Unit,
+            onTranslateProgressChanged: (TranslationProgress) -> Unit,
+        ): TranslationLanguages?
+
+        fun onStopTranslation(restoreOriginal: Boolean)
+
+        /** 要求があったことを記録し、「サイトの設定」画面にマイクの項目を表示できるようにする */
+        suspend fun onMicrophonePermissionRequested(host: String)
+
+        suspend fun findMicrophonePermission(host: String): SitePermissionState
+
+        suspend fun onSaveMicrophonePermission(host: String, state: SitePermissionState)
+
+        /** 要求があったことを記録し、「サイトの設定」画面に自動再生の項目を表示できるようにする */
+        suspend fun onAutoplayPermissionRequested(host: String)
+
+        suspend fun findAutoplayPermission(host: String): SitePermissionState
+
+        suspend fun onSaveAutoplayPermission(host: String, state: SitePermissionState)
+
+        suspend fun findGeolocationState(host: String): SiteGeolocationState
+
+        suspend fun findDuplicateDownloads(url: String): List<DownloadRecord>
+
+        fun onEnqueueDownload(url: String, referrerUrl: String, coroutineScope: CoroutineScope)
+
+        suspend fun onEnqueueDownloadFromResponse(response: WebResponse, referrerUrl: String)
+
+        /** ユーザーが決めた拡張機能アクションの並び順 */
+        val extensionActionOrder: Flow<List<String>>
+
+        /** このタブに対して有効な拡張機能アクション */
+        fun extensionActions(
+            actionClickHandler: WebExtensionActionController.ActionClickHandler,
+        ): List<WebExtensionActionController.ActionUiState>
+
+        fun onClickExtensionAction(extensionId: String)
+
+        /** 拡張機能ポップアップの表示に使っていたセッションを破棄する */
+        fun onCloseExtensionActionPopup()
+
+        suspend fun onSaveExtensionActionOrder(extensionIds: List<String>)
+
+        /** @return ランチャーがショートカットの追加に対応していなければ false */
+        suspend fun onRequestPinRegisteredWebAppToHome(
+            target: AddToHomeScreenTarget.RegisteredWebApp,
+            fallbackFavicon: Bitmap?,
+        ): Boolean
     }
 
     interface PageEventListener {
@@ -247,48 +312,6 @@ private class PageCallbacksImpl(
         .map { tabIds -> tabIds[tab.session] }
         .distinctUntilChanged()
 
-    override fun createScreenState(
-        homepageUrl: String,
-        searchTemplate: String,
-        isSinglePageMode: Boolean,
-        webAppPinnedHost: String?,
-        onWebAppCrossDomainNavigation: ((String) -> Unit)?,
-        coroutineScope: CoroutineScope,
-        context: Context,
-        onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)?,
-        onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)?,
-        onRequestDownloadNotificationPermission: suspend () -> Unit,
-        onRequestAndroidPermissions: suspend (Array<String>) -> Array<String>,
-        externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener?,
-        externalTabInitialUrl: String?,
-    ): BrowserTabScreenState {
-        return BrowserTabScreenState(
-            browserTab = tab,
-            homepageUrl = homepageUrl,
-            searchTemplate = searchTemplate,
-            isSinglePageMode = isSinglePageMode,
-            webAppPinnedHost = webAppPinnedHost,
-            onWebAppCrossDomainNavigation = onWebAppCrossDomainNavigation,
-            coroutineScope = coroutineScope,
-            geckoDownloadManager = services.geckoDownloadManager,
-            findInPageWebExtension = services.findInPageWebExtension,
-            devToolsWebExtension = services.devToolsWebExtension,
-            siteSettingsRepository = services.siteSettingsRepository,
-            settingsRepository = services.settingsRepository,
-            webExtensionActionController = services.webExtensionActionController,
-            pageTranslationWebExtension = services.pageTranslationWebExtension,
-            crashLogRepository = services.crashLogRepository,
-            webAppShortcutManager = services.webAppShortcutManager,
-            context = context,
-            onHistoryRecord = onHistoryRecord,
-            onHistoryTitleUpdate = onHistoryTitleUpdate,
-            onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,
-            onRequestAndroidPermissions = onRequestAndroidPermissions,
-            externalDownloadDialogListener = externalDownloadDialogListener,
-            externalTabInitialUrl = externalTabInitialUrl,
-        )
-    }
-
     override fun onBindPageEvents(listener: GeckoBrowserTabUiState.PageEventListener) {
         val playbackStoppedListener: (GeckoSession) -> Unit = { stoppedSession ->
             if (stoppedSession === session) {
@@ -383,33 +406,171 @@ private class PageCallbacksImpl(
         )
     }
 
-    override fun createDevToolsConsoleStateHolder(
-        context: Context,
-        onDismissRequest: () -> Unit,
-    ): DevToolsConsoleStateHolder {
-        return DevToolsConsoleStateHolder(
-            session = session,
-            extension = services.devToolsWebExtension,
-            context = context,
-            onDismissRequest = onDismissRequest,
-        )
-    }
-
     override fun onSetConsoleWatching(watching: Boolean) {
         services.devToolsWebExtension.setConsoleWatching(session, watching)
     }
 
-    override fun createNetworkLogStateHolder(
-        context: Context,
-        coroutineScope: CoroutineScope,
-        onDismiss: () -> Unit,
-    ): NetworkLogStateHolder {
-        return NetworkLogStateHolder(
-            extension = services.networkLogWebExtension,
-            store = services.networkLogStore,
-            context = context,
+    override fun onExecuteConsoleScript(code: String, onFinished: () -> Unit) {
+        services.devToolsWebExtension.executeScript(session, code, onFinished)
+    }
+
+    override fun onClearConsoleEntries() {
+        services.devToolsWebExtension.clearConsoleEntries(session)
+    }
+
+    override fun onRequestDevToolsFocusedInput() {
+        services.devToolsWebExtension.requestFocusedInput(session)
+    }
+
+    override fun onClearNetworkLog(tabId: Int?) {
+        services.networkLogStore.clear(tabId)
+    }
+
+    override fun onRequestNetworkLogBody(
+        requestId: String,
+        url: String,
+        method: String,
+        onResult: (NetworkLogBody) -> Unit,
+    ) {
+        services.networkLogWebExtension.requestBody(
+            requestId = requestId,
+            url = url,
+            method = method,
+            onResult = onResult,
+        )
+    }
+
+    override fun onFindInPageSearch(query: String, isRegex: Boolean) {
+        services.findInPageWebExtension.search(session = session, query = query, isRegex = isRegex)
+    }
+
+    override fun onFindInPageNext() {
+        services.findInPageWebExtension.findNext(session)
+    }
+
+    override fun onFindInPagePrevious() {
+        services.findInPageWebExtension.findPrevious(session)
+    }
+
+    override fun onFindInPageClear() {
+        services.findInPageWebExtension.clear(session)
+    }
+
+    override suspend fun onScanSemanticPage(expectedUrl: String?): PageTranslationWebExtension.PageSnapshot {
+        return services.pageTranslationWebExtension.scanSemanticPage(
+            session = session,
+            expectedUrl = expectedUrl,
+        )
+    }
+
+    override fun onClearSemanticHighlights() {
+        services.pageTranslationWebExtension.clearSemanticHighlights(session)
+    }
+
+    override suspend fun onTranslatePage(
+        pageUrl: String,
+        pageTranslationCache: PageTranslationCache,
+        provider: TranslationProvider,
+        fromLanguage: String?,
+        toLanguage: String,
+        geminiNanoModelKey: String,
+        onTranslateStateChanged: (Translator.TranslateState) -> Unit,
+        onTranslateProgressChanged: (TranslationProgress) -> Unit,
+    ): TranslationLanguages? {
+        return PageTranslator(
+            session = session,
+            currentPageUrl = pageUrl,
+            pageTranslationWebExtension = services.pageTranslationWebExtension,
+            pageTranslationCache = pageTranslationCache,
+            crashLogRepository = services.crashLogRepository,
+        ).translatePage(
+            provider = provider,
+            fromLanguage = fromLanguage,
+            toLanguage = toLanguage,
+            geminiNanoModelKey = geminiNanoModelKey,
+            onTranslateStateChanged = onTranslateStateChanged,
+            onTranslateProgressChanged = onTranslateProgressChanged,
+        )
+    }
+
+    override fun onStopTranslation(restoreOriginal: Boolean) {
+        services.pageTranslationWebExtension.stopTranslation(session, restoreOriginal = restoreOriginal)
+    }
+
+    override suspend fun onMicrophonePermissionRequested(host: String) {
+        services.siteSettingsRepository.markMicrophonePermissionRequested(host)
+    }
+
+    override suspend fun findMicrophonePermission(host: String): SitePermissionState {
+        return services.siteSettingsRepository.getMicrophonePermission(host)
+    }
+
+    override suspend fun onSaveMicrophonePermission(host: String, state: SitePermissionState) {
+        services.siteSettingsRepository.setMicrophonePermission(host = host, state = state)
+    }
+
+    override suspend fun onAutoplayPermissionRequested(host: String) {
+        services.siteSettingsRepository.markAutoplayPermissionRequested(host)
+    }
+
+    override suspend fun findAutoplayPermission(host: String): SitePermissionState {
+        return services.siteSettingsRepository.getAutoplayPermission(host)
+    }
+
+    override suspend fun onSaveAutoplayPermission(host: String, state: SitePermissionState) {
+        services.siteSettingsRepository.setAutoplayPermission(host = host, state = state)
+    }
+
+    override suspend fun findGeolocationState(host: String): SiteGeolocationState {
+        return services.siteSettingsRepository.getGeolocationState(host)
+    }
+
+    override suspend fun findDuplicateDownloads(url: String): List<DownloadRecord> {
+        return services.geckoDownloadManager.findDuplicateDownloads(url)
+    }
+
+    override fun onEnqueueDownload(url: String, referrerUrl: String, coroutineScope: CoroutineScope) {
+        services.geckoDownloadManager.enqueueDownload(
+            url = url,
+            referrerUrl = referrerUrl,
             coroutineScope = coroutineScope,
-            onDismiss = onDismiss,
+        )
+    }
+
+    override suspend fun onEnqueueDownloadFromResponse(response: WebResponse, referrerUrl: String) {
+        services.geckoDownloadManager.enqueueDownloadFromResponse(response, referrerUrl)
+    }
+
+    override val extensionActionOrder: Flow<List<String>> = services.settingsRepository.settings
+        .map { settings -> settings.extensionActionOrderList.toList() }
+        .distinctUntilChanged()
+
+    override fun extensionActions(
+        actionClickHandler: WebExtensionActionController.ActionClickHandler,
+    ): List<WebExtensionActionController.ActionUiState> {
+        return services.webExtensionActionController.actions(session, actionClickHandler)
+    }
+
+    override fun onClickExtensionAction(extensionId: String) {
+        services.webExtensionActionController.click(session, extensionId)
+    }
+
+    override fun onCloseExtensionActionPopup() {
+        services.webExtensionActionController.closePopup(session)
+    }
+
+    override suspend fun onSaveExtensionActionOrder(extensionIds: List<String>) {
+        services.settingsRepository.setExtensionActionOrder(extensionIds)
+    }
+
+    override suspend fun onRequestPinRegisteredWebAppToHome(
+        target: AddToHomeScreenTarget.RegisteredWebApp,
+        fallbackFavicon: Bitmap?,
+    ): Boolean {
+        return requestPinRegisteredWebAppToHome(
+            webAppShortcutManager = services.webAppShortcutManager,
+            target = target,
+            fallbackFavicon = fallbackFavicon,
         )
     }
 }

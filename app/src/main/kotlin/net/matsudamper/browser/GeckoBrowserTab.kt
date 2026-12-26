@@ -179,6 +179,7 @@ internal fun GeckoBrowserTab(
     }
 
     val state = rememberBrowserTabScreenState(
+        browserTab = browserTab,
         pageCallbacks = pageCallbacks,
         homepageUrl = homepageUrl,
         searchTemplate = searchTemplate,
