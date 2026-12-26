@@ -15,11 +15,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +93,8 @@ import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.browser.BrowserScreen
 import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.tabs.TabsScreen
+import net.matsudamper.browser.ui.tabs.TabsScreenTransitionDefaults
+import net.matsudamper.browser.ui.tabs.TabsScreenTransitionState
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -482,6 +482,7 @@ private fun MainBrowserContent(
     }
 
     val scope = rememberCoroutineScope()
+    val tabsTransitionState = remember { TabsScreenTransitionState() }
 
     suspend fun assignTabToOpenerGroup(tabId: String, openerTabId: String) {
         val openerGroupId = tabGroupRepository.observeTabGroupAssignments()
@@ -550,6 +551,7 @@ private fun MainBrowserContent(
             val default = defaultTransitionSpec<NavKey>()(this)
             val initial = initialState.entries.lastOrNull() ?: return@NavDisplay default
             val target = targetState.entries.lastOrNull() ?: return@NavDisplay default
+            tabsExpandTransition(tabsTransitionState)?.let { return@NavDisplay it }
 
             if (target.contentKey is BrowserNavDestination.Browser && initial.contentKey is BrowserNavDestination.Browser) {
                 val targetBrowser = target.contentKey as BrowserNavDestination.Browser
@@ -572,10 +574,9 @@ private fun MainBrowserContent(
 
             if (target.contentKey is BrowserNavDestination.Tabs && initial.contentKey is BrowserNavDestination.Browser) {
                 return@NavDisplay ContentTransform(
-                    initialContentExit = ExitTransition.None,
-                    targetContentEnter = slideIn {
-                        IntOffset(x = 0, y = -it.height / 2)
-                    },
+                    // タブ一覧は縮小させるページ画像が届くまで透明なため、その間は下のページを見せ続ける
+                    initialContentExit = fadeOut(snap(delayMillis = TabsScreenTransitionDefaults.SHRINK_HOLD_MILLIS)),
+                    targetContentEnter = EnterTransition.None,
                 )
             }
 
@@ -588,7 +589,9 @@ private fun MainBrowserContent(
 
             default
         },
-        popTransitionSpec = { popTransition { height -> -height } },
+        popTransitionSpec = {
+            tabsExpandTransition(tabsTransitionState) ?: popTransition { height -> -height }
+        },
         predictivePopTransitionSpec = { popTransition { height -> -height / 2 } },
         entryProvider = { key: NavKey ->
             when (key) {
@@ -720,7 +723,10 @@ private fun MainBrowserContent(
                                     onOpenSiteSettings = { currentUrl ->
                                         outerNavActions.openSiteSettings(currentUrl, key.tabId)
                                     },
-                                    onOpenTabs = { innerBackStack.add(BrowserNavDestination.Tabs) },
+                                    onOpenTabs = { openingPage ->
+                                        tabsTransitionState.open(openingPage)
+                                        innerBackStack.add(BrowserNavDestination.Tabs)
+                                    },
                                     profileSwitcher = profileSwitcher,
                                     onMoveTabToProfile = { tabId, url, profileId ->
                                         uiState.callbacks.onMoveTabToProfile(tabId, url, profileId)
@@ -795,6 +801,10 @@ private fun MainBrowserContent(
                     DisposableEffect(Unit) {
                         onDispose { navController.disposeTabs() }
                     }
+                    // NavDisplay の予測型バックはスライドで閉じるため、カードをページへ拡大する遷移で閉じるよう戻る操作を引き取る
+                    BackHandler(enabled = innerBackStack.lastOrNull() is BrowserNavDestination.Tabs) {
+                        navController.back()
+                    }
                     LaunchedEffect(tabsViewModel) {
                         tabsViewModel.eventHandler.receiveAsFlow().collect {
                             it(object : TabsScreenViewModel.Event {
@@ -845,9 +855,9 @@ private fun MainBrowserContent(
                     TabsScreen(
                         uiState = tabsUiState,
                         profileSwitcher = uiState.tabsProfileSwitcher,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surface),
+                        transitionState = tabsTransitionState,
+                        closingToTabId = (innerBackStack.lastOrNull() as? BrowserNavDestination.Browser)?.tabId,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
@@ -883,6 +893,23 @@ internal fun navEntry(
         key = key,
         contentKey = key,
         content = content,
+    )
+}
+
+/**
+ * タブ一覧からページへ切り替わるとき、タブ一覧がカードをページの大きさへ拡大できる場合の遷移。
+ * 拡大し終えるまでタブ一覧を残し、ページは隠しておく。
+ */
+private fun <T : NavKey> AnimatedContentTransitionScope<Scene<T>>.tabsExpandTransition(
+    tabsTransitionState: TabsScreenTransitionState,
+): ContentTransform? {
+    val initial = initialState.entries.lastOrNull() ?: return null
+    val target = targetState.entries.lastOrNull()?.contentKey as? BrowserNavDestination.Browser ?: return null
+    if (initial.contentKey !is BrowserNavDestination.Tabs) return null
+    if (!tabsTransitionState.canExpandToPage(target.tabId)) return null
+    return ContentTransform(
+        initialContentExit = fadeOut(snap(delayMillis = TabsScreenTransitionDefaults.EXPAND_HOLD_MILLIS)),
+        targetContentEnter = fadeIn(snap(delayMillis = TabsScreenTransitionDefaults.EXPAND_HOLD_MILLIS)),
     )
 }
 
