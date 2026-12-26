@@ -197,7 +197,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
                         snapshotFlow(cardBoundsInWindow).filterNotNull().first()
                     } != null
                     if (cardPositioned) {
-                        cardFraction.animateTo(1f, awaitSmoothResizeSpec())
+                        cardFraction.animateTo(1f, awaitSmoothResizeSpec(minMillis = MIN_PAGE_RESIZE_MILLIS))
                     } else {
                         imageAlpha.animateTo(0f, tween(CONTENT_FADE_MILLIS))
                     }
@@ -215,7 +215,8 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
             cardFraction.snapTo(1f)
             imageAlpha.snapTo(1f)
             transitionImage = expandingPage
-            cardFraction.animateTo(0f, awaitSmoothResizeSpec())
+            // NavDisplay が EXPAND_HOLD_MILLIS でタブ一覧を消すため、残り時間が短くてもその中で拡大し終える
+            cardFraction.animateTo(0f, awaitSmoothResizeSpec(minMillis = 0))
         }
     }
 
@@ -228,7 +229,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
      * 画面の構築で詰まったフレームの最中に始めると動きが飛んで見えるため、フレームが間に合うようになるまで待つ。
      * 待った分だけ拡大縮小を短くし、遷移全体の時間は [PAGE_RESIZE_MILLIS] から延ばさない。
      */
-    private suspend fun awaitSmoothResizeSpec(): TweenSpec<Float> {
+    private suspend fun awaitSmoothResizeSpec(minMillis: Int): TweenSpec<Float> {
         val firstFrameNanos = withFrameNanos { it }
         var previousFrameNanos = firstFrameNanos
         var waitedMillis = 0L
@@ -243,7 +244,7 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
         // animateTo は次のフレームから動き始めるため、その1フレーム分も差し引く
         val remainingMillis = PAGE_RESIZE_MILLIS - waitedMillis - lastFrameMillis
         return tween(
-            durationMillis = remainingMillis.toInt().coerceAtLeast(MIN_PAGE_RESIZE_MILLIS),
+            durationMillis = remainingMillis.toInt().coerceAtLeast(minMillis),
             easing = FastOutSlowInEasing,
         )
     }
