@@ -770,7 +770,7 @@ internal fun GeckoBrowserTab(
                                     " gv.size=${target.width}x${target.height}",
                             )
                             // surface と compositor が生きているうちに capture する。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             surfaceResumeState = SurfaceResumeState.PAUSED_KEEP_SURFACE
                         }
 
@@ -785,7 +785,7 @@ internal fun GeckoBrowserTab(
                             // 止めると決済ウィンドウなどが window.opener 越しに親へ戻れなくなる。
                             browserSessionLifecycleController.pauseSession(browserTab)
                             // best-effort capture（非同期 GeckoResult、release 後に失敗する可能性あり）。
-                            state.captureTabPreview(target)
+                            state.captureTabPreviewOnPause(target)
                             // surface 再作成時の自動 compositor resume を防ぐため即 detach。
                             addressAutofillDelegate.unbindBeforeViewRelease(session)
                             target.releaseSession()
