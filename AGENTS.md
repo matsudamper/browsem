@@ -15,6 +15,16 @@ GeckoView ベースの Android ブラウザ。Kotlin / Jetpack Compose / Materia
 ## デグレ防止
 変更・削除前に `git log -p` で追加経緯を確認する。
 
+## 不具合調査
+調査を始める前にGitの全履歴を取得する。浅いcloneでは過去の変更経緯が途中で切れ、原因となった変更を見落とす。
+```bash
+git rev-parse --is-shallow-repository
+```
+`true`の場合は以下を実行する。
+```bash
+git fetch --unshallow origin
+```
+
 ## テスト
 - 単体: JUnit 4。テストのロジックを変更した場合のみ、変更対象のクラスに絞って実行する
 - Instrumentation: Gradle Managed Device のみ（実機・通常エミュレータ禁止）
