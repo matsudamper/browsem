@@ -56,6 +56,15 @@ jobs:
           DEBUG_KEYSTORE_PATH: ${{ runner.temp }}/debug.keystore
         run: ./gradlew :app:assembleRelease -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
+      - name: Upload baseline profile report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baselineprofile-report
+          path: |
+            baselineprofile/build/reports/androidTests
+            baselineprofile/build/outputs/androidTest-results
+
       - name: Determine release version
         run: |
           VERSION="$(TZ=Asia/Tokyo date +%Y-%m-%d_%H-%M)"
