@@ -54,13 +54,6 @@ class TabsScreenViewModel(
             viewModelStateFlow.update { it.copy(pendingClosedTab = null) }
             if (pending == null) return
             val restoredTabId = tabStore.undoCloseTab() ?: return
-            // 閉鎖の永続化で行ごとグループ割当も消えているため、元のグループへ割り当て直す
-            val groupId = pending.groupId
-            if (groupId != null) {
-                viewModelScope.launch {
-                    tabGroupRepository.assignTabToGroup(restoredTabId, TabGroupId(groupId))
-                }
-            }
             // 閉じる時点で選択を切り替えていた場合は、選択も元のタブへ戻す
             if (pending.wasSelected) {
                 eventHandler.trySend { it.selectTab(restoredTabId) }
@@ -362,10 +355,6 @@ class TabsScreenViewModel(
         }
         val tab = state.tabStoreState.tabs.firstOrNull { it.id == tabId }
         val title = tab?.title.orEmpty().ifBlank { tabId }
-        val groupId = state.assignments
-            .firstOrNull { it.tabId == tabId }
-            ?.groupId
-            ?.takeIf { it.isNotEmpty() }
         val nextSelectedTabId = tabStore.closeTabWithUndo(tabId, nextTabId)
         eventHandler.trySend { it.onTabClosed(tabId, nextSelectedTabId) }
         viewModelStateFlow.update {
@@ -374,7 +363,6 @@ class TabsScreenViewModel(
                     tabId = tabId,
                     title = title,
                     wasSelected = wasSelected,
-                    groupId = groupId,
                 ),
             )
         }
@@ -520,8 +508,6 @@ class TabsScreenViewModel(
             val title: String,
             /** 閉じる時点で選択中だったか（Undo 時に選択を戻すための記録） */
             val wasSelected: Boolean,
-            /** 閉じる前に属していたグループ ID（Undo 時に割り当てを復元するための記録） */
-            val groupId: String?,
         )
     }
 }

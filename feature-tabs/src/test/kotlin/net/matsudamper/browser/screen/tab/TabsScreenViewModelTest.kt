@@ -762,11 +762,6 @@ class TabsScreenViewModelTest {
             recorder.selectedTabIds,
         )
         assertTrue("Undo ではセッションは破棄されない", tabStore.confirmedTabIds.isEmpty())
-        assertEquals(
-            "Undo で元のグループへ割り当てが復元されるべき",
-            TabGroupId("g1"),
-            repo.assignedTabs.lastOrNull { it.first == "tab-1" }?.second,
-        )
     }
 
     @Test
