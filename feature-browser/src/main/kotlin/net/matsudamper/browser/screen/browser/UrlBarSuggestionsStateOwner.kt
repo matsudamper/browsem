@@ -26,7 +26,7 @@ import net.matsudamper.browser.ui.browser.BrowserScreenUiState
 import net.matsudamper.browser.ui.browser.UrlBarSuggestionsUiState
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class UrlBarSuggestionsStateOwner(
+class UrlBarSuggestionsStateOwner(
     scope: CoroutineScope,
     private val historyRepository: HistoryRepository,
     private val settingsRepository: SettingsRepository,

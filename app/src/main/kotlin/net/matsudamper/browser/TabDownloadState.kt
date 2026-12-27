@@ -19,7 +19,7 @@ import org.mozilla.geckoview.WebResponse
 @Stable
 internal class TabDownloadState(
     private val coroutineScope: CoroutineScope,
-    private val geckoDownloadManager: GeckoDownloadManager,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val currentPageUrl: () -> String,
     private val onRequestNotificationPermission: suspend () -> Unit,
     private val onDownloadResolved: (responseUri: String) -> Unit,
@@ -137,7 +137,7 @@ internal class TabDownloadState(
 
     /** 完了済みを優先して最新の 1 件を返す。完了済みもダウンロード中もなければ null（一時停止中は無視する） */
     private suspend fun findExistingDownload(url: String): ExistingDownload? {
-        val records = geckoDownloadManager.findDuplicateDownloads(url)
+        val records = pageCallbacks.findDuplicateDownloads(url)
         val latestSucceeded = records
             .filter { it.status == DownloadRecordStatus.SUCCEEDED }
             .maxByOrNull { it.enqueuedAt }
@@ -157,7 +157,7 @@ internal class TabDownloadState(
     private fun proceedDownloadImage(imageUrl: String, referrerUrl: String) {
         coroutineScope.launch {
             onRequestNotificationPermission()
-            geckoDownloadManager.enqueueDownload(
+            pageCallbacks.onEnqueueDownload(
                 url = imageUrl,
                 referrerUrl = referrerUrl,
                 coroutineScope = coroutineScope,
@@ -173,7 +173,7 @@ internal class TabDownloadState(
         coroutineScope.launch {
             proceedDownloadFromResponse(
                 awaitPermission = { onRequestNotificationPermission() },
-                enqueue = { geckoDownloadManager.enqueueDownloadFromResponse(response, referrerUrl) },
+                enqueue = { pageCallbacks.onEnqueueDownloadFromResponse(response, referrerUrl) },
                 onEnqueued = onEnqueued,
                 onEnqueueFailed = { response.body?.close() },
             )

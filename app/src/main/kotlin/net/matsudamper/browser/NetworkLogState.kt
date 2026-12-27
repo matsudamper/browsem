@@ -31,10 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.feature.networklog.NetworkLogBody
 import net.matsudamper.browser.feature.networklog.NetworkLogEntry
-import net.matsudamper.browser.feature.networklog.NetworkLogStore
 import net.matsudamper.browser.feature.networklog.NetworkLogWebExtension
-import org.koin.compose.koinInject
-import org.mozilla.geckoview.GeckoSession
 
 /**
  * ネットワークログ画面の UiState を組み立てる。
@@ -43,26 +40,22 @@ import org.mozilla.geckoview.GeckoSession
  */
 @Composable
 internal fun rememberNetworkLogUiState(
-    session: GeckoSession,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     onDismiss: () -> Unit,
 ): NetworkLogUiState {
     val context = LocalContext.current
-    val store: NetworkLogStore = koinInject()
-    val extension: NetworkLogWebExtension = koinInject()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val coroutineScope = rememberCoroutineScope()
-    val holder = remember(session) {
+    val holder = remember(pageCallbacks) {
         NetworkLogStateHolder(
-            extension = extension,
-            store = store,
+            pageCallbacks = pageCallbacks,
             context = context,
             coroutineScope = coroutineScope,
             onDismiss = { currentOnDismiss() },
         )
     }
-    val entries by store.entries.collectAsState()
-    val tabIds by extension.sessionTabIds.collectAsState()
-    val tabId = tabIds[session]
+    val entries by pageCallbacks.networkLogEntries.collectAsState()
+    val tabId by pageCallbacks.networkLogTabId.collectAsState(initial = null)
 
     LaunchedEffect(holder, holder.selectedId, holder.previewReloadCount) {
         holder.loadPreview()
@@ -80,8 +73,7 @@ internal fun rememberNetworkLogUiState(
 
 @Stable
 internal class NetworkLogStateHolder(
-    private val extension: NetworkLogWebExtension,
-    private val store: NetworkLogStore,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val context: Context,
     private val coroutineScope: CoroutineScope,
     private val onDismiss: () -> Unit,
@@ -160,7 +152,7 @@ internal class NetworkLogStateHolder(
             // タブを特定できていない間は全タブ分を表示しているため、
             // ここでクリアすると他のタブのログまで消えてしまう
             val tabId = currentTabId ?: return
-            store.clear(tabId)
+            pageCallbacks.onClearNetworkLog(tabId)
             selectedId = null
         }
 
@@ -223,9 +215,9 @@ internal class NetworkLogStateHolder(
             return
         }
         preview = NetworkLogUiState.Preview.Loading
-        extension.requestBody(requestId = id, url = entry.url, method = entry.method) { body ->
+        pageCallbacks.onRequestNetworkLogBody(requestId = id, url = entry.url, method = entry.method) { body ->
             // 取得中に別の項目へ切り替わっている場合は破棄する
-            if (selectedId != id) return@requestBody
+            if (selectedId != id) return@onRequestNetworkLogBody
             preview = body.toPreview()
         }
     }
@@ -242,7 +234,7 @@ internal class NetworkLogStateHolder(
         targets.forEach { entry ->
             // 取得済み・取得失敗済みのものは再取得しない
             if (thumbnails.containsKey(entry.requestId)) return@forEach
-            extension.requestBody(
+            pageCallbacks.onRequestNetworkLogBody(
                 requestId = entry.requestId,
                 url = entry.url,
                 method = entry.method,
@@ -284,7 +276,7 @@ internal class NetworkLogStateHolder(
     /** ログから消えたリクエストのサムネイルを捨てる */
     private fun pruneThumbnails() {
         if (thumbnails.isEmpty()) return
-        val livingIds = store.entries.value.map { it.requestId }.toSet()
+        val livingIds = pageCallbacks.networkLogEntries.value.map { it.requestId }.toSet()
         if (thumbnails.keys.retainAll(livingIds)) {
             thumbnailOrder.retainAll(livingIds)
         }
@@ -391,7 +383,7 @@ internal class NetworkLogStateHolder(
 
     private fun selectedEntry(): NetworkLogEntry? {
         val id = selectedId ?: return null
-        return store.entries.value.firstOrNull { it.requestId == id }
+        return pageCallbacks.networkLogEntries.value.firstOrNull { it.requestId == id }
     }
 
     private fun createFilters(entries: List<NetworkLogEntry>): List<NetworkLogUiState.Filter> {

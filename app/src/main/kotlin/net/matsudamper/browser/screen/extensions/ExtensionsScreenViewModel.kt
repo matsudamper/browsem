@@ -46,6 +46,10 @@ internal class ExtensionsScreenViewModel(
             eventHandler.trySend { it.requestExtensionFilePicker() }
         }
 
+        override fun onExtensionFileSelected(uri: Uri?) {
+            installExtensionFromFile(uri)
+        }
+
         override fun setExtensionsGloballyEnabled(enabled: Boolean) {
             val currentState = viewModelStateFlow.value
             val globallyEnabled = currentState.extensionsGloballyEnabled ?: return
@@ -233,7 +237,7 @@ internal class ExtensionsScreenViewModel(
      * ファイルピッカーで選択された ZIP / XPI をインストールする。
      * キャンセル時は uri が null で呼ばれる。
      */
-    fun onExtensionFileSelected(uri: Uri?) {
+    private fun installExtensionFromFile(uri: Uri?) {
         if (uri == null) return
         if (viewModelStateFlow.value.isInstalling) return
         viewModelStateFlow.update { it.copy(isInstalling = true, errorMessage = null) }
