@@ -155,6 +155,7 @@ fun DownloadManagementScreen(
                     DownloadItemRow(
                         item = item,
                         loadPreview = uiState.callbacks::loadPreview,
+                        loadFileSizeText = uiState.callbacks::loadFileSizeText,
                         isHighlighted = item.id == activeHighlightId,
                         onHighlightFinished = {
                             activeHighlightId = null
@@ -190,10 +191,12 @@ fun DownloadManagementScreen(
 private fun DownloadItemRow(
     item: DownloadManagementScreenUiState.DownloadItem,
     loadPreview: suspend (fileUri: String) -> DownloadManagementScreenUiState.Preview,
+    loadFileSizeText: suspend (fileUri: String) -> String?,
     isHighlighted: Boolean,
     onHighlightFinished: () -> Unit,
 ) {
     val currentLoadPreview by rememberUpdatedState(loadPreview)
+    val currentLoadFileSizeText by rememberUpdatedState(loadFileSizeText)
     val currentOnHighlightFinished by rememberUpdatedState(onHighlightFinished)
     val dateFormat = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -433,8 +436,12 @@ private fun DownloadItemRow(
                     }
 
                     is DownloadManagementScreenUiState.DownloadStatus.Completed -> {
+                        var fileSizeText by remember(status.fileUri) { mutableStateOf<String?>(null) }
+                        LaunchedEffect(status.fileUri) {
+                            fileSizeText = currentLoadFileSizeText(status.fileUri)
+                        }
                         Text(
-                            text = status.fileSizeText?.let { "完了 $it" } ?: "完了",
+                            text = fileSizeText?.let { "完了 $it" } ?: "完了",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -534,6 +541,7 @@ private fun PreviewInProgress() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -563,6 +571,7 @@ private fun PreviewPaused() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -592,6 +601,7 @@ private fun PreviewPausedCannotResume() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -619,6 +629,7 @@ private fun PreviewFailedCanResume() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -643,13 +654,13 @@ private fun PreviewCompletedWithThumbnail() {
                 fileName = "photo.png",
                 status = DownloadManagementScreenUiState.DownloadStatus.Completed(
                     fileUri = "content://media/external/downloads/1",
-                    fileSizeText = "2.4 MB",
                 ),
                 enqueuedAt = 0L,
                 originPageUrl = "https://example.com/page",
                 listener = PreviewDownloadItemListener,
             ),
             loadPreview = { DownloadManagementScreenUiState.Preview.Thumbnail(thumbnail) },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -682,13 +693,13 @@ private fun PreviewCompletedWithAppIcon() {
                 fileName = "sample-app.apk",
                 status = DownloadManagementScreenUiState.DownloadStatus.Completed(
                     fileUri = "content://media/external/downloads/4",
-                    fileSizeText = "2.4 MB",
                 ),
                 enqueuedAt = 0L,
                 originPageUrl = "https://example.com/page",
                 listener = PreviewDownloadItemListener,
             ),
             loadPreview = { DownloadManagementScreenUiState.Preview.AppIcon(icon) },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -714,13 +725,13 @@ private fun PreviewCompletedFileTypeIcons() {
                         fileName = fileName,
                         status = DownloadManagementScreenUiState.DownloadStatus.Completed(
                             fileUri = "content://media/external/downloads/$index",
-                            fileSizeText = "2.4 MB",
                         ),
                         enqueuedAt = 0L,
                         originPageUrl = null,
                         listener = PreviewDownloadItemListener,
                     ),
                     loadPreview = { DownloadManagementScreenUiState.Preview.FileType(fileType) },
+                    loadFileSizeText = { "2.4 MB" },
                     isHighlighted = false,
                     onHighlightFinished = {},
                 )
@@ -750,6 +761,7 @@ private fun PreviewFailedCannotResume() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -766,7 +778,6 @@ private fun PreviewLongFileName() {
                 fileName = "very_long_file_name_that_should_wrap_to_two_lines_example_document.pdf",
                 status = DownloadManagementScreenUiState.DownloadStatus.Completed(
                     fileUri = "content://media/external/downloads/3",
-                    fileSizeText = "2.4 MB",
                 ),
                 enqueuedAt = 0L,
                 originPageUrl = "https://example.com/page",
@@ -777,6 +788,7 @@ private fun PreviewLongFileName() {
                     DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
                 )
             },
+            loadFileSizeText = { "2.4 MB" },
             isHighlighted = false,
             onHighlightFinished = {},
         )
@@ -796,7 +808,6 @@ private fun PreviewDownloadManagementScreen() {
                         fileName = "example.zip",
                         status = DownloadManagementScreenUiState.DownloadStatus.Completed(
                             fileUri = "content://media/external/downloads/1",
-                            fileSizeText = "2.4 MB",
                         ),
                         enqueuedAt = 0L,
                         originPageUrl = "https://example.com/page",
