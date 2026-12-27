@@ -33,10 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -92,6 +95,26 @@ private fun PreviewTabCardVeryLongTitle() {
         modifier = Modifier
             .width(160.dp)
             .height(220.dp),
+    )
+}
+
+@Composable
+@Preview
+private fun PreviewTabCardPageImage() {
+    val density = LocalDensity.current
+    val previewImage = remember { TabPreviewImage(byteArrayOf()) }
+    val bitmapCache = remember(density) {
+        val pageSize = with(density) { Size(360.dp.toPx(), 640.dp.toPx()) }
+        LruCache<TabPreviewImage, Bitmap>(1).apply {
+            put(previewImage, previewPageImage(size = pageSize, density = density).asAndroidBitmap())
+        }
+    }
+    TabCard(
+        tab = previewTabData(id = "4", title = "Google", previewImage = previewImage),
+        selected = true,
+        bitmapCache = bitmapCache,
+        previewListener = null,
+        modifier = Modifier.size(180.dp),
     )
 }
 
@@ -227,6 +250,7 @@ internal fun TabCard(
                         bitmap = preview,
                         contentDescription = "Tab preview",
                         contentScale = ContentScale.Crop,
+                        alignment = TabsLayoutDefaults.previewAlignment,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
