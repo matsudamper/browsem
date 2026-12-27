@@ -57,6 +57,7 @@ import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import net.matsudamper.browser.data.TabGroupData
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 
 private val TabShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
 

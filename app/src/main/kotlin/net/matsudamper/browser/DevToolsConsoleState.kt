@@ -15,8 +15,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
-import org.koin.compose.koinInject
-import org.mozilla.geckoview.GeckoSession
 
 /**
  * コンソール画面の UiState を組み立てる。
@@ -25,35 +23,31 @@ import org.mozilla.geckoview.GeckoSession
  */
 @Composable
 internal fun rememberDevToolsConsoleUiState(
-    session: GeckoSession,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     onDismiss: () -> Unit,
 ): DevToolsConsoleUiState {
     val context = LocalContext.current
-    val extension: DevToolsWebExtension = koinInject()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val holder = remember(session, extension) {
+    val holder = remember(pageCallbacks) {
         DevToolsConsoleStateHolder(
-            session = session,
-            extension = extension,
+            pageCallbacks = pageCallbacks,
             context = context,
             onDismissRequest = { currentOnDismiss() },
         )
     }
-    // 画面を開いている間だけページ側の console 出力を転送させる
     DisposableEffect(holder) {
-        extension.setConsoleWatching(session, true)
+        pageCallbacks.onSetConsoleWatching(true)
         onDispose {
-            extension.setConsoleWatching(session, false)
+            pageCallbacks.onSetConsoleWatching(false)
         }
     }
-    val entriesBySession by extension.consoleEntries.collectAsState()
-    return holder.createUiState(entries = entriesBySession[session].orEmpty())
+    val entries by pageCallbacks.consoleEntries.collectAsState(initial = listOf())
+    return holder.createUiState(entries = entries)
 }
 
 @Stable
 internal class DevToolsConsoleStateHolder(
-    private val session: GeckoSession,
-    private val extension: DevToolsWebExtension,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val context: Context,
     private val onDismissRequest: () -> Unit,
 ) {
@@ -71,7 +65,7 @@ internal class DevToolsConsoleStateHolder(
         override fun onClickExecute() {
             if (isExecuting || scriptText.isBlank()) return
             isExecuting = true
-            extension.executeScript(session, scriptText) {
+            pageCallbacks.onExecuteConsoleScript(scriptText) {
                 isExecuting = false
             }
             scriptText = ""
@@ -79,7 +73,7 @@ internal class DevToolsConsoleStateHolder(
 
         override fun onClickClear() {
             selectedEntry = null
-            extension.clearConsoleEntries(session)
+            pageCallbacks.onClearConsoleEntries()
         }
 
         override fun onClickCloseDetail() {

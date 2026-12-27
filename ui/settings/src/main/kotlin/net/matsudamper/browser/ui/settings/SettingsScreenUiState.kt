@@ -78,5 +78,7 @@ data class SettingsScreenUiState(
         fun dismissBackupConfirm()
 
         fun openDefaultBrowserSettings()
+
+        fun refreshDefaultBrowserStatus()
     }
 }

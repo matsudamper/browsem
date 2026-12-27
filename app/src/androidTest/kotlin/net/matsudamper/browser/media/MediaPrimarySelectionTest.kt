@@ -18,7 +18,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import net.matsudamper.browser.AutoplayPermissionDialogTestTags
-import net.matsudamper.browser.BrowserToolbarTestTags
 import net.matsudamper.browser.GeckoBrowserTabTestTags
 import net.matsudamper.browser.LocalHttpServer
 import net.matsudamper.browser.MainActivity
@@ -27,7 +26,8 @@ import net.matsudamper.browser.feature.media.MediaPlaybackState
 import net.matsudamper.browser.feature.media.MediaSessionBridge
 import net.matsudamper.browser.openUrlFromUrlBar
 import net.matsudamper.browser.openUrlViaViewIntent
-import net.matsudamper.browser.ui.tabs.TabsScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 import net.matsudamper.browser.waitForTabsScreenLoaded
 import net.matsudamper.browser.waitForUrlBarContains
 import net.matsudamper.browser.waitForUrlBarNotFocused
