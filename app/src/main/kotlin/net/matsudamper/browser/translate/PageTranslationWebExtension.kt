@@ -539,13 +539,13 @@ class PageTranslationWebExtension(
         if (segments.isEmpty()) return
 
         val active = activeTranslations[session]
-        if (active?.documentId == documentId) {
+        if (active != null && active.documentId == documentId) {
             active.onSegments(segments)
             return
         }
         if (awaitingActivationDocuments[session] != documentId) return
         bufferedDynamicSegments.compute(session) { _, current ->
-            val currentSegments = if (current?.documentId == documentId) current.segments else listOf()
+            val currentSegments = if (current != null && current.documentId == documentId) current.segments else listOf()
             BufferedSegments(
                 documentId = documentId,
                 segments = (currentSegments + segments).takeLast(MAX_BUFFERED_DYNAMIC_SEGMENTS),
