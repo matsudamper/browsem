@@ -674,22 +674,25 @@ internal class BrowserViewModel(
     }
 
     /**
-     * プロファイルを切り替える。切り替え先にタブがあればそれを選択し、
-     * 無ければ新規タブを作って背後の Browser をそれに差し替える。
+     * プロファイルを切り替える。切り替え先のデフォルトグループのタブを優先して選択し、
+     * プロファイルにタブが無ければ新規タブを作って背後の Browser をそれに差し替える。
      */
     private suspend fun switchProfileNow(
         profileId: ProfileId,
         notifySelectedTab: (String) -> Unit,
     ) {
         profileRepository.setActiveProfile(profileId)
-        val existingTabId = browserTabController.tabStoreState.value.tabs
-            .firstOrNull { it.profileId == profileId.value }
-            ?.id
+        val defaultGroupId = tabGroupRepository.getGroupIdForExternalTab(profileId)
+        val storeState = browserTabController.tabStoreState.value
+        val tabsInProfile = storeState.tabs.filter { it.profileId == profileId.value }
+        val tabInDefaultGroup = tabsInProfile.firstOrNull { tab ->
+            storeState.tabGroupAssignments[tab.id] == defaultGroupId?.value
+        }
+        val existingTabId = (tabInDefaultGroup ?: tabsInProfile.firstOrNull())?.id
         val targetTabId = existingTabId ?: run {
             val tabId = UUID.randomUUID().toString()
-            val groupId = tabGroupRepository.getGroupIdForExternalTab(profileId)
-            if (groupId != null) {
-                tabGroupRepository.assignTabToGroup(tabId, groupId)
+            if (defaultGroupId != null) {
+                tabGroupRepository.assignTabToGroup(tabId, defaultGroupId)
             }
             createTabWithHomepage(
                 tabId = tabId,
