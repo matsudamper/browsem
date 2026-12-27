@@ -187,6 +187,8 @@ class TabsScreenViewModel(
         }
         viewModelScope.launch {
             observeActiveProfileGroups().collect { (profileId, dbGroups) ->
+                val previousProfileId = viewModelStateFlow.value.groupsProfileId
+                val isProfileSwitched = previousProfileId != null && previousProfileId != profileId
                 viewModelStateFlow.update { state ->
                     // 別プロファイルへ切り替わった直後は旧プロファイルのローカル順序を持ち越さない
                     val isProfileChanged = state.groupsProfileId != profileId
@@ -195,6 +197,9 @@ class TabsScreenViewModel(
                         groupsProfileId = profileId,
                         localGroupOrder = if (isProfileChanged) null else state.localGroupOrder,
                     )
+                }
+                if (isProfileSwitched) {
+                    onGroupSelected(dbGroups.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0)
                 }
             }
         }
@@ -235,8 +240,8 @@ class TabsScreenViewModel(
                 }
                 viewModelStateFlow.update { it.copy(activeGroupIndex = index ?: 0) }
             }
-            // 表示グループはユーザー操作（タップ・スワイプ・グループ追加/削除）と上記の初期復元
-            // でのみ変更する。selectedTabId の変化への継続追従はタブ閉鎖確定時などに表示グループが
+            // 表示グループはユーザー操作（タップ・スワイプ・グループ追加/削除・プロファイル切り替え）と
+            // 上記の初期復元でのみ変更する。selectedTabId の変化への継続追従はタブ閉鎖確定時などに表示グループが
             // 勝手に切り替わる原因になるため行わない。タブ一覧から離れると ViewModel は破棄される
             // （NavController.selectTab がバックスタックを畳む）ので、再入時は初期復元が再実行される。
         }

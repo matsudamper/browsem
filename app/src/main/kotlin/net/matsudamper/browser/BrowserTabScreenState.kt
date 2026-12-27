@@ -644,17 +644,17 @@ internal class BrowserTabScreenState(
     }
 
     fun sharePage() {
-        shareText("$currentPageTitle\n$currentPageUrl")
+        launchShareChooser(buildPageShareChooserIntent(title = currentPageTitle, url = currentPageUrl))
     }
 
     fun shareText(text: String) {
-        launchPlainTextShare(body = text)
+        val shareIntent = buildPlainTextShareIntent(body = text, subject = null)
+        launchShareChooser(Intent.createChooser(shareIntent, null))
     }
 
-    private fun launchPlainTextShare(body: String, subject: String? = null) {
+    private fun launchShareChooser(chooserIntent: Intent) {
         try {
-            val intent = buildPlainTextShareIntent(body, subject)
-            context.startActivity(Intent.createChooser(intent, null))
+            context.startActivity(chooserIntent)
         } catch (_: ActivityNotFoundException) {
             // ツールバー共有は Web Share API ではないため、起動失敗時は何もしない
         }

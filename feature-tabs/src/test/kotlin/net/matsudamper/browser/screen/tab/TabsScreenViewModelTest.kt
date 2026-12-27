@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -163,13 +164,17 @@ class TabsScreenViewModelTest {
 
     private class FakeTabGroupRepository : TabGroupRepository {
         private val groupsFlow = MutableStateFlow<List<TabGroupData>>(emptyList())
+        private val otherProfileGroups = mutableMapOf<ProfileId, List<TabGroupData>>()
         private val assignmentsFlow = MutableStateFlow<List<TabGroupAssignment>>(emptyList())
 
         // 記録用
         val assignedTabs = mutableListOf<Pair<String, TabGroupId>>()
 
         override fun observeGroups() = groupsFlow
-        override fun observeGroups(profileId: ProfileId) = groupsFlow
+        override fun observeGroups(profileId: ProfileId): Flow<List<TabGroupData>> {
+            return otherProfileGroups[profileId]?.let { flowOf(it) } ?: groupsFlow
+        }
+
         override fun observeTabGroupAssignments() = assignmentsFlow
 
         override suspend fun createDefaultGroupIfEmpty(tabIds: List<String>): TabGroupId {
@@ -251,6 +256,10 @@ class TabsScreenViewModelTest {
 
         fun setGroups(groups: List<TabGroupData>) {
             groupsFlow.value = groups
+        }
+
+        fun setOtherProfileGroups(profileId: ProfileId, groups: List<TabGroupData>) {
+            otherProfileGroups[profileId] = groups
         }
     }
 
@@ -908,5 +917,75 @@ class TabsScreenViewModelTest {
 
         assertEquals("moveTab は1回だけ呼ばれるべき", 1, tabStore.moveRequests.size)
         assertEquals("先頭タブを2番目に移動する要求が発行されるべき", 0 to 1, tabStore.moveRequests.single())
+    }
+
+    @Test
+    fun switchProfile_showsDefaultGroupOfNewProfile() = runTest(testDispatcher) {
+        val repo = FakeTabGroupRepository()
+        repo.setGroups(
+            listOf(
+                TabGroupData(TabGroupId("g1"), "左"),
+                TabGroupData(TabGroupId("g2"), "中"),
+                TabGroupData(TabGroupId("g3"), "右"),
+            ),
+        )
+        val profileRepository = FakeProfileRepository()
+        val workProfileId = profileRepository.addProfile("仕事", ProfileIcon.WORK, sortOrder = 1)
+        repo.setOtherProfileGroups(
+            workProfileId,
+            listOf(
+                TabGroupData(TabGroupId("w1"), "左"),
+                TabGroupData(TabGroupId("w2"), "中", isDefault = true),
+                TabGroupData(TabGroupId("w3"), "右"),
+            ),
+        )
+        val viewModel = TabsScreenViewModel(
+            tabStore = FakeTabStore(),
+            tabGroupRepository = repo,
+            profileRepository = profileRepository,
+        )
+        advanceUntilIdle()
+        viewModel.uiState.value.callbacks.onGroupSelected(2)
+        viewModel.uiState.value.callbacks.onGroupPageChanged(2)
+        advanceUntilIdle()
+
+        profileRepository.setActiveProfile(workProfileId)
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.activeGroupIndexFromUiState())
+    }
+
+    @Test
+    fun switchProfile_showsFirstGroup_whenDefaultGroupIsNotSet() = runTest(testDispatcher) {
+        val repo = FakeTabGroupRepository()
+        repo.setGroups(
+            listOf(
+                TabGroupData(TabGroupId("g1"), "左"),
+                TabGroupData(TabGroupId("g2"), "右"),
+            ),
+        )
+        val profileRepository = FakeProfileRepository()
+        val workProfileId = profileRepository.addProfile("仕事", ProfileIcon.WORK, sortOrder = 1)
+        repo.setOtherProfileGroups(
+            workProfileId,
+            listOf(
+                TabGroupData(TabGroupId("w1"), "左"),
+                TabGroupData(TabGroupId("w2"), "右"),
+            ),
+        )
+        val viewModel = TabsScreenViewModel(
+            tabStore = FakeTabStore(),
+            tabGroupRepository = repo,
+            profileRepository = profileRepository,
+        )
+        advanceUntilIdle()
+        viewModel.uiState.value.callbacks.onGroupSelected(1)
+        viewModel.uiState.value.callbacks.onGroupPageChanged(1)
+        advanceUntilIdle()
+
+        profileRepository.setActiveProfile(workProfileId)
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.activeGroupIndexFromUiState())
     }
 }
