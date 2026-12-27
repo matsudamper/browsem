@@ -165,8 +165,10 @@ internal fun BrowserAppShell(
     val outerBackStack = rememberNavBackStack(AppDestination.Root)
     val outerNavActions = remember(outerBackStack) { OuterNavActions(outerBackStack) }
 
-    // NavDisplay はバックスタックが変わるまで NavEntry を使い回すため、
-    // エントリ内で rootContent を直接キャプチャすると作成時点のラムダのまま更新されない
+    /*
+     * ナビゲーションはバックスタックが変わるまで画面の中身を使い回すため、
+     * 直接キャプチャした値は画面を作った時点のまま更新されない
+     */
     val currentRootContent by rememberUpdatedState(rootContent)
     val pendingDownloadsOpenRequest = PendingDownloadsOpenRequest(
         isRequested = rememberSaveable { mutableStateOf(false) },
@@ -370,8 +372,10 @@ private fun MainBrowserContent(
 ) {
     val callbacks = uiState.callbacks
 
-    // NavDisplay はバックスタックが変わるまで NavEntry を使い回すため、
-    // エントリ内で uiState を直接キャプチャすると作成時点の値のまま更新されない
+    /*
+     * ナビゲーションはバックスタックが変わるまで画面の中身を使い回すため、
+     * 直接キャプチャした値は画面を作った時点のまま更新されない
+     */
     val currentUiState by rememberUpdatedState(uiState)
 
     val innerBackStack = rememberNavBackStack(BrowserNavDestination.Setup)
