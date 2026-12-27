@@ -41,6 +41,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface CrashLogsScreenTestTags {
@@ -241,52 +242,56 @@ private val previewCallbacks = object : CrashLogsScreenUiState.Callbacks {
 @Preview(showBackground = true)
 @Composable
 private fun PreviewCrashLogsScreen() {
-    CrashLogsScreen(
-        uiState = CrashLogsScreenUiState(
-            callbacks = previewCallbacks,
-            isLoading = false,
-            selectedTagLabel = "Crash",
-            tagOptions = listOf(
-                CrashLogsScreenUiState.TagOption(
-                    label = "すべて",
-                    listener = PreviewCrashLogTagOptionListener,
+    BrowserTheme(darkTheme = false) {
+        CrashLogsScreen(
+            uiState = CrashLogsScreenUiState(
+                callbacks = previewCallbacks,
+                isLoading = false,
+                selectedTagLabel = "Crash",
+                tagOptions = listOf(
+                    CrashLogsScreenUiState.TagOption(
+                        label = "すべて",
+                        listener = PreviewCrashLogTagOptionListener,
+                    ),
+                    CrashLogsScreenUiState.TagOption(
+                        label = "Crash",
+                        listener = PreviewCrashLogTagOptionListener,
+                    ),
+                    CrashLogsScreenUiState.TagOption(
+                        label = "Log",
+                        listener = PreviewCrashLogTagOptionListener,
+                    ),
                 ),
-                CrashLogsScreenUiState.TagOption(
-                    label = "Crash",
-                    listener = PreviewCrashLogTagOptionListener,
+                entries = listOf(
+                    CrashLogsScreenUiState.EntryItem(
+                        id = 1,
+                        tag = "Crash",
+                        occurredAt = 1_700_000_000_000,
+                        title = "java.lang.RuntimeException: Something went wrong in the browser",
+                        listener = PreviewCrashLogEntryListener,
+                    ),
                 ),
-                CrashLogsScreenUiState.TagOption(
-                    label = "Log",
-                    listener = PreviewCrashLogTagOptionListener,
-                ),
+                showDeleteAllDialog = false,
             ),
-            entries = listOf(
-                CrashLogsScreenUiState.EntryItem(
-                    id = 1,
-                    tag = "Crash",
-                    occurredAt = 1_700_000_000_000,
-                    title = "java.lang.RuntimeException: Something went wrong in the browser",
-                    listener = PreviewCrashLogEntryListener,
-                ),
-            ),
-            showDeleteAllDialog = false,
-        ),
-        onBack = {},
-    )
+            onBack = {},
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreviewCrashLogsScreenEmpty() {
-    CrashLogsScreen(
-        uiState = CrashLogsScreenUiState(
-            callbacks = previewCallbacks,
-            isLoading = false,
-            selectedTagLabel = "すべて",
-            tagOptions = listOf(),
-            entries = listOf(),
-            showDeleteAllDialog = false,
-        ),
-        onBack = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        CrashLogsScreen(
+            uiState = CrashLogsScreenUiState(
+                callbacks = previewCallbacks,
+                isLoading = false,
+                selectedTagLabel = "すべて",
+                tagOptions = listOf(),
+                entries = listOf(),
+                showDeleteAllDialog = false,
+            ),
+            onBack = {},
+        )
+    }
 }

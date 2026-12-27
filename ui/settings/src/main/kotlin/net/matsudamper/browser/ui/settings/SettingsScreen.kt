@@ -62,6 +62,7 @@ import net.matsudamper.browser.data.SemanticSearchProvider
 import net.matsudamper.browser.data.ThemeMode
 import net.matsudamper.browser.data.TranslationProvider
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface SettingsScreenTestTags {
@@ -864,7 +865,7 @@ private fun SettingsScreenPreviewContent(
     translationProvider: TranslationProvider,
     geminiNanoModels: List<SettingsScreenUiState.GeminiNanoModel>,
 ) {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SettingsScreen(
             uiState = SettingsScreenUiState(
                 callbacks = object : SettingsScreenUiState.Callbacks {

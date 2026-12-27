@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface WebAppsScreenTestTags {
@@ -298,61 +299,69 @@ private val previewEntries = listOf(
 @Preview(showBackground = true)
 @Composable
 private fun PreviewWebAppsScreen() {
-    WebAppsScreen(
-        uiState = WebAppsScreenUiState(
-            isLoading = false,
-            entries = previewEntries,
-            deleteConfirmDialog = null,
-            renameDialog = null,
-        ),
-        onBack = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        WebAppsScreen(
+            uiState = WebAppsScreenUiState(
+                isLoading = false,
+                entries = previewEntries,
+                deleteConfirmDialog = null,
+                renameDialog = null,
+            ),
+            onBack = {},
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreviewWebAppsScreenEmpty() {
-    WebAppsScreen(
-        uiState = WebAppsScreenUiState(
-            isLoading = false,
-            entries = listOf(),
-            deleteConfirmDialog = null,
-            renameDialog = null,
-        ),
-        onBack = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        WebAppsScreen(
+            uiState = WebAppsScreenUiState(
+                isLoading = false,
+                entries = listOf(),
+                deleteConfirmDialog = null,
+                renameDialog = null,
+            ),
+            onBack = {},
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreviewWebAppsScreenDeleteConfirm() {
-    WebAppsScreen(
-        uiState = WebAppsScreenUiState(
-            isLoading = false,
-            entries = previewEntries,
-            deleteConfirmDialog = WebAppsScreenUiState.DeleteConfirmDialog(
-                title = "Example",
-                listener = PreviewDeleteConfirmDialogListener,
+    BrowserTheme(darkTheme = false) {
+        WebAppsScreen(
+            uiState = WebAppsScreenUiState(
+                isLoading = false,
+                entries = previewEntries,
+                deleteConfirmDialog = WebAppsScreenUiState.DeleteConfirmDialog(
+                    title = "Example",
+                    listener = PreviewDeleteConfirmDialogListener,
+                ),
+                renameDialog = null,
             ),
-            renameDialog = null,
-        ),
-        onBack = {},
-    )
+            onBack = {},
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreviewWebAppsScreenRename() {
-    WebAppsScreen(
-        uiState = WebAppsScreenUiState(
-            isLoading = false,
-            entries = previewEntries,
-            deleteConfirmDialog = null,
-            renameDialog = WebAppsScreenUiState.RenameDialog(
-                currentTitle = "Example",
-                listener = PreviewRenameDialogListener,
+    BrowserTheme(darkTheme = false) {
+        WebAppsScreen(
+            uiState = WebAppsScreenUiState(
+                isLoading = false,
+                entries = previewEntries,
+                deleteConfirmDialog = null,
+                renameDialog = WebAppsScreenUiState.RenameDialog(
+                    currentTitle = "Example",
+                    listener = PreviewRenameDialogListener,
+                ),
             ),
-        ),
-        onBack = {},
-    )
+            onBack = {},
+        )
+    }
 }
