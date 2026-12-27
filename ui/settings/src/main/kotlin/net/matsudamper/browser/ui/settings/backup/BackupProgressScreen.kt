@@ -29,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,85 +143,95 @@ fun BackupProgressScreen(
 @Preview(showBackground = true)
 @Composable
 private fun BackupProgressScreenWaitingPreview() {
-    BackupProgressScreen(
-        uiState = BackupProgressUiState(
-            isImport = false,
-            phase = BackupProgressUiState.Phase.WaitingForFile,
-            callbacks = object : BackupProgressUiState.Callbacks {
-                override fun onDismiss() = Unit
-                override fun onRestart() = Unit
-                override fun onFileSelected(uri: Uri?) = Unit
-            },
-        ),
-    )
+    BrowserTheme(darkTheme = false) {
+        BackupProgressScreen(
+            uiState = BackupProgressUiState(
+                isImport = false,
+                phase = BackupProgressUiState.Phase.WaitingForFile,
+                callbacks = object : BackupProgressUiState.Callbacks {
+                    override fun onDismiss() = Unit
+                    override fun onRestart() = Unit
+                    override fun onFileSelected(uri: Uri?) = Unit
+                },
+            ),
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun BackupProgressScreenInProgressPreview() {
-    BackupProgressScreen(
-        uiState = BackupProgressUiState(
-            isImport = true,
-            phase = BackupProgressUiState.Phase.InProgress(
-                message = "タブデータを書き出し中…",
-                fraction = 0.42f,
+    BrowserTheme(darkTheme = false) {
+        BackupProgressScreen(
+            uiState = BackupProgressUiState(
+                isImport = true,
+                phase = BackupProgressUiState.Phase.InProgress(
+                    message = "タブデータを書き出し中…",
+                    fraction = 0.42f,
+                ),
+                callbacks = object : BackupProgressUiState.Callbacks {
+                    override fun onDismiss() = Unit
+                    override fun onRestart() = Unit
+                    override fun onFileSelected(uri: Uri?) = Unit
+                },
             ),
-            callbacks = object : BackupProgressUiState.Callbacks {
-                override fun onDismiss() = Unit
-                override fun onRestart() = Unit
-                override fun onFileSelected(uri: Uri?) = Unit
-            },
-        ),
-    )
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun BackupProgressScreenCompletedPreview() {
-    BackupProgressScreen(
-        uiState = BackupProgressUiState(
-            isImport = false,
-            phase = BackupProgressUiState.Phase.Completed("バックアップを書き出しました"),
-            callbacks = object : BackupProgressUiState.Callbacks {
-                override fun onDismiss() = Unit
-                override fun onRestart() = Unit
-                override fun onFileSelected(uri: Uri?) = Unit
-            },
-        ),
-    )
+    BrowserTheme(darkTheme = false) {
+        BackupProgressScreen(
+            uiState = BackupProgressUiState(
+                isImport = false,
+                phase = BackupProgressUiState.Phase.Completed("バックアップを書き出しました"),
+                callbacks = object : BackupProgressUiState.Callbacks {
+                    override fun onDismiss() = Unit
+                    override fun onRestart() = Unit
+                    override fun onFileSelected(uri: Uri?) = Unit
+                },
+            ),
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun BackupProgressScreenPendingRestartPreview() {
-    BackupProgressScreen(
-        uiState = BackupProgressUiState(
-            isImport = true,
-            phase = BackupProgressUiState.Phase.PendingRestart(errorMessage = null),
-            callbacks = object : BackupProgressUiState.Callbacks {
-                override fun onDismiss() = Unit
-                override fun onRestart() = Unit
-                override fun onFileSelected(uri: Uri?) = Unit
-            },
-        ),
-    )
+    BrowserTheme(darkTheme = false) {
+        BackupProgressScreen(
+            uiState = BackupProgressUiState(
+                isImport = true,
+                phase = BackupProgressUiState.Phase.PendingRestart(errorMessage = null),
+                callbacks = object : BackupProgressUiState.Callbacks {
+                    override fun onDismiss() = Unit
+                    override fun onRestart() = Unit
+                    override fun onFileSelected(uri: Uri?) = Unit
+                },
+            ),
+        )
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun BackupProgressScreenErrorPreview() {
-    BackupProgressScreen(
-        uiState = BackupProgressUiState(
-            isImport = false,
-            phase = BackupProgressUiState.Phase.Error(
-                message = "復元に失敗しました: ファイルが見つかりません",
-                pendingRestart = false,
+    BrowserTheme(darkTheme = false) {
+        BackupProgressScreen(
+            uiState = BackupProgressUiState(
+                isImport = false,
+                phase = BackupProgressUiState.Phase.Error(
+                    message = "復元に失敗しました: ファイルが見つかりません",
+                    pendingRestart = false,
+                ),
+                callbacks = object : BackupProgressUiState.Callbacks {
+                    override fun onDismiss() = Unit
+                    override fun onRestart() = Unit
+                    override fun onFileSelected(uri: Uri?) = Unit
+                },
             ),
-            callbacks = object : BackupProgressUiState.Callbacks {
-                override fun onDismiss() = Unit
-                override fun onRestart() = Unit
-                override fun onFileSelected(uri: Uri?) = Unit
-            },
-        ),
-    )
+        )
+    }
 }

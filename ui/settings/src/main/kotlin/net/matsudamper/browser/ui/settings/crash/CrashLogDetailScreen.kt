@@ -29,6 +29,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface CrashLogDetailScreenTestTags {
@@ -146,19 +147,21 @@ internal fun CrashLogDetailScreen(
 @Preview(showBackground = true)
 @Composable
 private fun PreviewCrashLogDetailScreen() {
-    CrashLogDetailScreen(
-        uiState = CrashLogDetailScreenUiState(
-            callbacks = object : CrashLogDetailScreenUiState.Callbacks {
-                override fun onClickCopyBody() = Unit
-            },
-            isLoading = false,
-            entry = CrashLogDetailScreenUiState.Entry(
-                tag = "Crash",
-                occurredAt = 1_700_000_000_000,
-                title = "java.lang.RuntimeException: test crash",
-                body = "Thread: main\njava.lang.RuntimeException: test crash\n\tat example.MainActivity.onCreate(MainActivity.kt:10)",
+    BrowserTheme(darkTheme = false) {
+        CrashLogDetailScreen(
+            uiState = CrashLogDetailScreenUiState(
+                callbacks = object : CrashLogDetailScreenUiState.Callbacks {
+                    override fun onClickCopyBody() = Unit
+                },
+                isLoading = false,
+                entry = CrashLogDetailScreenUiState.Entry(
+                    tag = "Crash",
+                    occurredAt = 1_700_000_000_000,
+                    title = "java.lang.RuntimeException: test crash",
+                    body = "Thread: main\njava.lang.RuntimeException: test crash\n\tat example.MainActivity.onCreate(MainActivity.kt:10)",
+                ),
             ),
-        ),
-        onBack = {},
-    )
+            onBack = {},
+        )
+    }
 }

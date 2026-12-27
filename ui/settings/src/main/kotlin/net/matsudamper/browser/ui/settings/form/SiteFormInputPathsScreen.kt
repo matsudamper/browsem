@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface SiteFormInputPathsScreenTestTags {
@@ -87,7 +88,7 @@ fun SiteFormInputPathsScreen(
 @Preview(showBackground = true)
 @Composable
 private fun PathsPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteFormInputPathsScreen(
             uiState = SiteFormInputPathsScreenUiState(
                 callbacks = object : SiteFormInputPathsScreenUiState.Callbacks {
@@ -115,7 +116,7 @@ private fun PathsPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EmptyPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteFormInputPathsScreen(
             uiState = SiteFormInputPathsScreenUiState(
                 callbacks = object : SiteFormInputPathsScreenUiState.Callbacks {

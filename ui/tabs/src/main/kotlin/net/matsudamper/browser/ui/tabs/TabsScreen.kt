@@ -76,6 +76,7 @@ import net.matsudamper.browser.data.ProfileIcon
 import net.matsudamper.browser.data.TabGroupData
 import net.matsudamper.browser.data.TabGroupId
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 
@@ -740,109 +741,30 @@ private fun PagerIndicator(
 @Composable
 @Preview(name = "フローティンググループメニュー")
 private fun PreviewFloatingGroupMenu() {
-    val groups = remember {
-        listOf(
-            TabGroupData(TabGroupId("g1"), "デフォルト"),
-            TabGroupData(TabGroupId("g2"), "開発"),
-        )
-    }
-    val groupedTabs = remember {
-        listOf(
+    BrowserTheme(darkTheme = false) {
+        val groups = remember {
             listOf(
-                previewTabData(id = "1", title = "Example Domain"),
-                previewTabData(id = "2", title = "Google"),
-            ),
+                TabGroupData(TabGroupId("g1"), "デフォルト"),
+                TabGroupData(TabGroupId("g2"), "開発"),
+            )
+        }
+        val groupedTabs = remember {
             listOf(
-                previewTabData(id = "3", title = "GitHub"),
-            ),
-        )
-    }
-    TabsScreenLoadedContent(
-        groupedTabs = groupedTabs,
-        groups = groups,
-        activeGroupIndex = 0,
-        selectedTabId = "1",
-        groupHasPlayingTab = listOf(),
-        profileSwitcher = PreviewProfileSwitcherUiState,
-        snackbarHostState = remember { SnackbarHostState() },
-        newTabListener = PreviewNewTabListener,
-        onReorderTabs = { _, _, _ -> },
-        onReorderGroups = { _, _ -> },
-        onGroupSelected = {},
-        onGroupPageChanged = {},
-        onAddGroup = {},
-        onRenameGroup = { _, _ -> },
-        onDeleteGroup = {},
-        onToggleDefaultGroup = {},
-        tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
-    )
-}
-
-/** グループが1つのみの場合 (削除メニューが disabled になる状態) */
-@Composable
-@Preview
-private fun PreviewSingleGroup() {
-    val groups = remember {
-        listOf(
-            TabGroupData(TabGroupId("g1"), "デフォルト"),
-        )
-    }
-    val groupedTabs = remember {
-        listOf(
-            listOf(
-                previewTabData(id = "1", title = "Example Domain"),
-                previewTabData(id = "2", title = "Google"),
-            ),
-        )
-    }
-    TabsScreenLoadedContent(
-        groupedTabs = groupedTabs,
-        groups = groups,
-        activeGroupIndex = 0,
-        selectedTabId = "1",
-        groupHasPlayingTab = listOf(),
-        profileSwitcher = PreviewProfileSwitcherUiState,
-        snackbarHostState = remember { SnackbarHostState() },
-        newTabListener = PreviewNewTabListener,
-        onReorderTabs = { _, _, _ -> },
-        onReorderGroups = { _, _ -> },
-        onGroupSelected = {},
-        onGroupPageChanged = {},
-        onAddGroup = {},
-        onRenameGroup = { _, _ -> },
-        onDeleteGroup = {},
-        onToggleDefaultGroup = {},
-        tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
-    )
-}
-
-/** Snackbar が表示されている状態の Preview */
-@Composable
-@Preview
-private fun PreviewWithSnackbar() {
-    val groups = remember {
-        listOf(
-            TabGroupData(TabGroupId("g1"), "デフォルト"),
-            TabGroupData(TabGroupId("g2"), "開発"),
-        )
-    }
-    val groupedTabs = remember {
-        listOf(
-            listOf(
-                previewTabData(id = "1", title = "Example Domain"),
-                previewTabData(id = "3", title = "GitHub"),
-            ),
-            listOf(
-                previewTabData(id = "3", title = "GitHub"),
-            ),
-        )
-    }
-    Box {
+                listOf(
+                    previewTabData(id = "1", title = "Example Domain"),
+                    previewTabData(id = "2", title = "Google"),
+                ),
+                listOf(
+                    previewTabData(id = "3", title = "GitHub"),
+                ),
+            )
+        }
         TabsScreenLoadedContent(
             groupedTabs = groupedTabs,
             groups = groups,
             activeGroupIndex = 0,
             selectedTabId = "1",
+            groupHasPlayingTab = listOf(),
             profileSwitcher = PreviewProfileSwitcherUiState,
             snackbarHostState = remember { SnackbarHostState() },
             newTabListener = PreviewNewTabListener,
@@ -855,28 +777,113 @@ private fun PreviewWithSnackbar() {
             onDeleteGroup = {},
             onToggleDefaultGroup = {},
             tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
-            groupHasPlayingTab = listOf(),
         )
-        Snackbar(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            action = {
-                TextButton(
-                    onClick = {},
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = SnackbarDefaults.actionContentColor,
-                    ),
-                ) {
-                    Text("戻す")
-                }
-            },
-        ) {
-            Text(
-                text = "Google",
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    }
+}
+
+/** グループが1つのみの場合 (削除メニューが disabled になる状態) */
+@Composable
+@Preview
+private fun PreviewSingleGroup() {
+    BrowserTheme(darkTheme = false) {
+        val groups = remember {
+            listOf(
+                TabGroupData(TabGroupId("g1"), "デフォルト"),
             )
+        }
+        val groupedTabs = remember {
+            listOf(
+                listOf(
+                    previewTabData(id = "1", title = "Example Domain"),
+                    previewTabData(id = "2", title = "Google"),
+                ),
+            )
+        }
+        TabsScreenLoadedContent(
+            groupedTabs = groupedTabs,
+            groups = groups,
+            activeGroupIndex = 0,
+            selectedTabId = "1",
+            groupHasPlayingTab = listOf(),
+            profileSwitcher = PreviewProfileSwitcherUiState,
+            snackbarHostState = remember { SnackbarHostState() },
+            newTabListener = PreviewNewTabListener,
+            onReorderTabs = { _, _, _ -> },
+            onReorderGroups = { _, _ -> },
+            onGroupSelected = {},
+            onGroupPageChanged = {},
+            onAddGroup = {},
+            onRenameGroup = { _, _ -> },
+            onDeleteGroup = {},
+            onToggleDefaultGroup = {},
+            tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
+        )
+    }
+}
+
+/** Snackbar が表示されている状態の Preview */
+@Composable
+@Preview
+private fun PreviewWithSnackbar() {
+    BrowserTheme(darkTheme = false) {
+        val groups = remember {
+            listOf(
+                TabGroupData(TabGroupId("g1"), "デフォルト"),
+                TabGroupData(TabGroupId("g2"), "開発"),
+            )
+        }
+        val groupedTabs = remember {
+            listOf(
+                listOf(
+                    previewTabData(id = "1", title = "Example Domain"),
+                    previewTabData(id = "3", title = "GitHub"),
+                ),
+                listOf(
+                    previewTabData(id = "3", title = "GitHub"),
+                ),
+            )
+        }
+        Box {
+            TabsScreenLoadedContent(
+                groupedTabs = groupedTabs,
+                groups = groups,
+                activeGroupIndex = 0,
+                selectedTabId = "1",
+                profileSwitcher = PreviewProfileSwitcherUiState,
+                snackbarHostState = remember { SnackbarHostState() },
+                newTabListener = PreviewNewTabListener,
+                onReorderTabs = { _, _, _ -> },
+                onReorderGroups = { _, _ -> },
+                onGroupSelected = {},
+                onGroupPageChanged = {},
+                onAddGroup = {},
+                onRenameGroup = { _, _ -> },
+                onDeleteGroup = {},
+                onToggleDefaultGroup = {},
+                tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
+                groupHasPlayingTab = listOf(),
+            )
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                action = {
+                    TextButton(
+                        onClick = {},
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = SnackbarDefaults.actionContentColor,
+                        ),
+                    ) {
+                        Text("戻す")
+                    }
+                },
+            ) {
+                Text(
+                    text = "Google",
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

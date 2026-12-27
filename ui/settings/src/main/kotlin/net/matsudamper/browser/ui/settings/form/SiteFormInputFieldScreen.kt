@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface SiteFormInputFieldScreenTestTags {
@@ -164,7 +165,7 @@ private fun SiteFormInputValueListItem(
 @Preview(showBackground = true, heightDp = 700)
 @Composable
 private fun SiteFormInputFieldScreenPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteFormInputFieldScreen(
             uiState = SiteFormInputFieldScreenUiState(
                 callbacks = object : SiteFormInputFieldScreenUiState.Callbacks {
