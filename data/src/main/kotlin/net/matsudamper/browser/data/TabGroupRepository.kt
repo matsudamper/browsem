@@ -1,6 +1,7 @@
 package net.matsudamper.browser.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import net.matsudamper.browser.data.tab.TabDatabase
@@ -148,10 +149,13 @@ class TabGroupRepositoryImpl(context: Context) : TabGroupRepository {
     }
 
     override suspend fun deleteGroup(groupId: TabGroupId, fallbackGroupId: TabGroupId?) {
-        if (fallbackGroupId != null) {
-            dao.reassignTabsFromGroup(groupId.value, fallbackGroupId.value)
+        // 付け替えと削除の間にタブが保存されると、そのタブだけ削除済みのグループを指して残る
+        db.withTransaction {
+            if (fallbackGroupId != null) {
+                dao.reassignTabsFromGroup(groupId.value, fallbackGroupId.value)
+            }
+            dao.deleteGroup(groupId.value)
         }
-        dao.deleteGroup(groupId.value)
     }
 
     override suspend fun setDefaultGroup(groupId: TabGroupId, isDefault: Boolean) {
