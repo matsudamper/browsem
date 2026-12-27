@@ -591,7 +591,7 @@ class TabsScreenViewModelTest {
         val selectedTabIds = mutableListOf<String>()
         val openedTabIds = mutableListOf<String>()
 
-        override fun onTabClosed(closedTabId: String, nextSelectedTabId: String?) {
+        override fun onTabClosed(closedTabId: String, closedTabGroupId: TabGroupId?, nextSelectedTabId: String?) {
             closedTabIds += closedTabId
         }
 

@@ -158,9 +158,10 @@ class TabsScreenViewModel(
         /**
          * タブを閉じた直後に呼ばれる。ナビゲーション側の後処理
          * （表示中 Browser の差し替えや、タブが無くなった場合の新規タブ作成）を行う。
+         * @param closedTabGroupId 閉じたタブが属していたグループ。新規タブを作る場合の所属先に使う
          * @param nextSelectedTabId 閉鎖後に選択されているタブの ID。タブが残っていない場合は null
          */
-        fun onTabClosed(closedTabId: String, nextSelectedTabId: String?)
+        fun onTabClosed(closedTabId: String, closedTabGroupId: TabGroupId?, nextSelectedTabId: String?)
 
         /** タブ一覧を開いたまま、背後の Browser の選択タブだけを切り替える */
         fun selectTab(tabId: String)
@@ -356,7 +357,8 @@ class TabsScreenViewModel(
         val tab = state.tabStoreState.tabs.firstOrNull { it.id == tabId }
         val title = tab?.title.orEmpty().ifBlank { tabId }
         val nextSelectedTabId = tabStore.closeTabWithUndo(tabId, nextTabId)
-        eventHandler.trySend { it.onTabClosed(tabId, nextSelectedTabId) }
+        val closedTabGroupId = assignmentMap[tabId]?.let(::TabGroupId)
+        eventHandler.trySend { it.onTabClosed(tabId, closedTabGroupId, nextSelectedTabId) }
         viewModelStateFlow.update {
             it.copy(
                 pendingClosedTab = ViewModelState.PendingClosedTab(

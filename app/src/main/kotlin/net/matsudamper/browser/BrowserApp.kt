@@ -677,7 +677,11 @@ private fun MainBrowserContent(
                     LaunchedEffect(tabsViewModel) {
                         tabsViewModel.eventHandler.receiveAsFlow().collect {
                             it(object : TabsScreenViewModel.Event {
-                                override fun onTabClosed(closedTabId: String, nextSelectedTabId: String?) {
+                                override fun onTabClosed(
+                                    closedTabId: String,
+                                    closedTabGroupId: TabGroupId?,
+                                    nextSelectedTabId: String?,
+                                ) {
                                     val wasCurrentBrowserTab = navController.getSelectedTab() == closedTabId
                                     // プロファイル削除では閉じたタブごとに同じ null が届くため、
                                     // 表示中のタブを閉じた場合だけ代替タブを作る
@@ -686,7 +690,7 @@ private fun MainBrowserContent(
                                             val newTabId = uiState.callbacks.onCreateHomepageTab(
                                                 insertAfterSelectedTab = true,
                                                 profileId = null,
-                                                groupId = null,
+                                                groupId = closedTabGroupId,
                                             )
                                             selectTab(newTabId, null)
                                         }
