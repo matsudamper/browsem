@@ -1,5 +1,6 @@
 package net.matsudamper.browser.ui.extensions
 
+import android.net.Uri
 import androidx.compose.runtime.Stable
 
 @Stable
@@ -17,6 +18,9 @@ data class ExtensionsScreenUiState(
 
         /** ZIP / XPI ファイルを選択して拡張機能をインストールする */
         fun installExtensionFromFile()
+
+        /** ファイルピッカーの結果を受け取る。キャンセル時は null */
+        fun onExtensionFileSelected(uri: Uri?)
 
         fun setExtensionsGloballyEnabled(enabled: Boolean)
         fun dismissError()

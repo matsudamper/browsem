@@ -1,5 +1,6 @@
 package net.matsudamper.browser.ui.settings.backup
 
+import android.net.Uri
 import androidx.compose.runtime.Stable
 
 @Stable
@@ -28,5 +29,8 @@ data class BackupProgressUiState(
         fun onDismiss()
 
         fun onRestart()
+
+        /** ファイルピッカーの結果を受け取る。キャンセル時は null */
+        fun onFileSelected(uri: Uri?)
     }
 }

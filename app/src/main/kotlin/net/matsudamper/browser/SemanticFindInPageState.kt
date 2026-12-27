@@ -10,19 +10,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.SemanticSearchProvider
-import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.semanticsearch.SemanticSearchCandidates
 import net.matsudamper.browser.semanticsearch.SemanticSearchConfig
 import net.matsudamper.browser.semanticsearch.SemanticSearchRanker
 import net.matsudamper.browser.translate.PageTranslationWebExtension
-import org.mozilla.geckoview.GeckoSession
 
 @Stable
 internal class SemanticFindInPageState(
     private val coroutineScope: CoroutineScope,
-    private val pageTranslationWebExtension: PageTranslationWebExtension,
-    private val findInPageWebExtension: FindInPageWebExtension,
-    private val session: () -> GeckoSession,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val currentPageUrl: () -> String,
     private val semanticSearchConfig: () -> SemanticSearchConfig,
 ) {
@@ -188,10 +184,7 @@ internal class SemanticFindInPageState(
 
     private suspend fun loadSnapshot(): PageTranslationWebExtension.PageSnapshot {
         val urlKey = currentPageUrl().substringBefore('#')
-        val snapshot = pageTranslationWebExtension.scanSemanticPage(
-            session = session(),
-            expectedUrl = currentPageUrl(),
-        )
+        val snapshot = pageCallbacks.onScanSemanticPage(expectedUrl = currentPageUrl())
         cachedSnapshot = snapshot
         cachedUrlKey = urlKey
         return snapshot
@@ -223,16 +216,12 @@ internal class SemanticFindInPageState(
             queryError = "ページ上に結果を表示できませんでした"
             return
         }
-        findInPageWebExtension.search(
-            session = session(),
-            query = searchText,
-            isRegex = false,
-        )
+        pageCallbacks.onFindInPageSearch(query = searchText, isRegex = false)
     }
 
     private fun clearPageHighlights() {
-        findInPageWebExtension.clear(session())
-        pageTranslationWebExtension.clearSemanticHighlights(session())
+        pageCallbacks.onFindInPageClear()
+        pageCallbacks.onClearSemanticHighlights()
     }
 
     private fun resolveSegmentTexts(

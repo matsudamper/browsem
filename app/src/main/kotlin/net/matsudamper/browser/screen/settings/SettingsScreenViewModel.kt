@@ -182,7 +182,8 @@ internal class SettingsScreenViewModel(
         }
 
         override fun openMockLocationOnMap() {
-            eventHandler.trySend { it.onOpenMockLocationOnMap() }
+            val (latitude, longitude) = parseMockLocationInput(viewModelStateFlow.value.mockLocationInput) ?: return
+            eventHandler.trySend { it.onOpenMockLocationOnMap(latitude = latitude, longitude = longitude) }
         }
 
         override fun requestBackupExport() {
@@ -212,15 +213,21 @@ internal class SettingsScreenViewModel(
         override fun openDefaultBrowserSettings() {
             eventHandler.trySend { it.onOpenDefaultBrowserSettings() }
         }
+
+        override fun refreshDefaultBrowserStatus() {
+            checkDefaultBrowserStatus()
+        }
     }
 
-    /** デフォルトブラウザの状態を UI 側に問い合わせる。結果は onDefaultBrowserStatusChecked で受け取る */
-    fun refreshDefaultBrowserStatus() {
-        eventHandler.trySend { it.onCheckDefaultBrowserStatus() }
+    init {
+        checkDefaultBrowserStatus()
     }
 
-    fun onDefaultBrowserStatusChecked(isDefaultBrowser: Boolean) {
-        viewModelStateFlow.update { it.copy(showDefaultBrowserBanner = !isDefaultBrowser) }
+    private fun checkDefaultBrowserStatus() {
+        eventHandler.trySend { event ->
+            val isDefaultBrowser = event.isDefaultBrowser()
+            viewModelStateFlow.update { it.copy(showDefaultBrowserBanner = !isDefaultBrowser) }
+        }
     }
 
     val uiState: StateFlow<SettingsScreenUiState?> = MutableStateFlow<SettingsScreenUiState?>(null)
@@ -300,7 +307,7 @@ internal class SettingsScreenViewModel(
         }.asStateFlow()
 
     interface Event {
-        fun onOpenMockLocationOnMap()
+        fun onOpenMockLocationOnMap(latitude: Double, longitude: Double)
 
         fun onNavigateToBackupProgress(isImport: Boolean)
 
@@ -309,7 +316,7 @@ internal class SettingsScreenViewModel(
 
         fun onOpenDefaultBrowserSettings()
 
-        fun onCheckDefaultBrowserStatus()
+        fun isDefaultBrowser(): Boolean
     }
 
     data class ViewModelState(

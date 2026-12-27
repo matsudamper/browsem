@@ -10,9 +10,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.matsudamper.browser.MainBrowserSession
 import net.matsudamper.browser.data.BackupProgress
 import net.matsudamper.browser.data.BackupRepository
 import net.matsudamper.browser.ui.settings.backup.BackupProgressUiState
@@ -21,6 +24,8 @@ import net.matsudamper.browser.ui.settings.backup.BackupProgressUiState
 internal class BackupProgressViewModel(
     private val isImport: Boolean,
     private val backupRepository: BackupRepository,
+    private val mainBrowserSession: MainBrowserSession?,
+    private val cancelDownloads: () -> Unit,
 ) : ViewModel() {
 
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
@@ -41,6 +46,14 @@ internal class BackupProgressViewModel(
         override fun onRestart() {
             eventHandler.trySend { it.onRestartApp() }
         }
+
+        override fun onFileSelected(uri: Uri?) {
+            if (uri == null) {
+                eventHandler.trySend { it.onNavigateBack() }
+            } else {
+                startWithUri(uri)
+            }
+        }
     }
 
     val uiState: StateFlow<BackupProgressUiState> = MutableStateFlow(
@@ -57,16 +70,49 @@ internal class BackupProgressViewModel(
         }
     }.asStateFlow()
 
+    private val pausedTabIds = mutableSetOf<String>()
+
     init {
         // 設定画面での確認は済んでいるため、画面表示と同時にファイルピッカーを要求する
         eventHandler.trySend { it.onRequestFilePicker() }
+        if (mainBrowserSession != null) {
+            viewModelScope.launch {
+                mainBrowserSession.tabController.tabStoreState.collect {
+                    mainBrowserSession.tabController.tabs.forEach { tab ->
+                        if (pausedTabIds.add(tab.tabId)) {
+                            mainBrowserSession.sessionLifecycleController.pauseSession(tab)
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            mutablePhaseFlow
+                .map { it is BackupProgressUiState.Phase.InProgress }
+                .distinctUntilChanged()
+                .collect { inProgress ->
+                    if (inProgress) {
+                        cancelDownloads()
+                    }
+                }
+        }
+    }
+
+    private fun resumePausedTabs() {
+        val session = mainBrowserSession ?: return
+        val tabs = session.tabController.tabs
+        tabs
+            .filter { it.tabId in pausedTabIds }
+            .forEach { tab ->
+                session.sessionLifecycleController.resumeSession(tab, tabs)
+            }
     }
 
     /**
      * ファイルピッカーで取得した URI を渡してバックアップ処理を開始する。
      * WaitingForFile 以外のフェーズで呼ばれた場合は多重起動を防ぐため無視する。
      */
-    fun startWithUri(uri: Uri) {
+    private fun startWithUri(uri: Uri) {
         if (mutablePhaseFlow.value !is BackupProgressUiState.Phase.WaitingForFile) return
         mutablePhaseFlow.update { BackupProgressUiState.Phase.InProgress(message = "準備中…", fraction = 0f) }
         viewModelScope.launch {
@@ -155,6 +201,7 @@ internal class BackupProgressViewModel(
     override fun onCleared() {
         super.onCleared()
         cleared = true
+        resumePausedTabs()
         // インポート成功後に画面が破棄された場合でも確実に再起動を発火する
         val phase = mutablePhaseFlow.value
         if (phase is BackupProgressUiState.Phase.PendingRestart) {

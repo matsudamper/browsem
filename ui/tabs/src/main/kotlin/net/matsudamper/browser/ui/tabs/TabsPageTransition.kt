@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
@@ -38,12 +40,14 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -70,7 +74,10 @@ class TabsScreenTransitionState {
     internal var openingPage: TabsScreenOpeningPage? by mutableStateOf(null)
         private set
 
-    private var pageBoundsInWindow: Rect? = null
+    internal var backGesture: TabsBackGesture? by mutableStateOf(null)
+        private set
+
+    private var pageBoundsInWindow: Rect? by mutableStateOf(null)
     private val tabCardPreviews = mutableStateMapOf<String, TabCardPreview>()
 
     internal val tabCardPreviewRegistry = object : TabCardPreviewRegistry {
@@ -97,6 +104,25 @@ class TabsScreenTransitionState {
      */
     fun canExpandToPage(tabId: String): Boolean = expandingPage(tabId) != null
 
+    /**
+     * [tabId] のページへ戻るジェスチャーに合わせて、カードをページへ拡大させる。[progress] が完了するまで中断する。
+     * 戻る操作が確定したら、呼び出し側は中断から戻った直後にタブ一覧を閉じる。キャンセルされるとカードへ戻る。
+     *
+     * @param progress ジェスチャーの進み具合。0 から 1
+     */
+    suspend fun followBackGesture(tabId: String, progress: Flow<Float>) {
+        val gesture = TabsBackGesture(tabId)
+        openingPage = null
+        backGesture = gesture
+        try {
+            progress.collect { gesture.progress = it }
+        } finally {
+            if (backGesture === gesture) {
+                backGesture = null
+            }
+        }
+    }
+
     internal fun consumeOpeningPage() {
         openingPage = null
     }
@@ -111,7 +137,7 @@ class TabsScreenTransitionState {
 
     private class TabCardPreview : TabCardPreviewListener {
         var boundsInWindow: Rect? by mutableStateOf(null)
-        var image: Bitmap? = null
+        var image: Bitmap? by mutableStateOf(null)
 
         override fun onPositioned(boundsInWindow: Rect) {
             this.boundsInWindow = boundsInWindow
@@ -121,6 +147,11 @@ class TabsScreenTransitionState {
             this.image = image
         }
     }
+}
+
+@Stable
+internal class TabsBackGesture(val tabId: String) {
+    var progress: Float by mutableFloatStateOf(0f)
 }
 
 object TabsScreenTransitionDefaults {
@@ -158,6 +189,7 @@ private const val CONTENT_FADE_MILLIS: Int = 100
 private const val CARD_POSITION_WAIT_MILLIS: Int = 1500
 private const val PAGE_RESIZE_MILLIS: Int = 300
 private const val MIN_PAGE_RESIZE_MILLIS: Int = 150
+private const val BACK_GESTURE_CANCEL_MILLIS: Int = 200
 private const val SMOOTH_FRAME_MILLIS: Long = 32
 private const val NANOS_PER_MILLI: Long = 1_000_000
 
@@ -212,17 +244,34 @@ internal class TabsPageTransitionAnimation(playsOpening: Boolean) {
         if (expandingPage == null) {
             transitionImage = null
         } else {
-            cardFraction.snapTo(1f)
-            imageAlpha.snapTo(1f)
-            transitionImage = expandingPage
+            showExpandingPage(expandingPage)
             // NavDisplay が EXPAND_HOLD_MILLIS でタブ一覧を消すため、残り時間が短くてもその中で拡大し終える
             cardFraction.animateTo(0f, awaitSmoothResizeSpec(minMillis = 0))
         }
     }
 
-    suspend fun showWithoutAnimation() {
-        transitionImage = null
+    suspend fun followBackGesture(expandingPage: TabsPageSnapshot, progress: () -> Float) {
         contentAlpha.snapTo(1f)
+        showExpandingPage(expandingPage)
+        val startCardFraction = cardFraction.value
+        snapshotFlow(progress).collect { cardFraction.snapTo(startCardFraction * (1f - it)) }
+    }
+
+    suspend fun settleToTabs() {
+        contentAlpha.snapTo(1f)
+        if (transitionImage != null) {
+            cardFraction.animateTo(1f, tween(BACK_GESTURE_CANCEL_MILLIS))
+            transitionImage = null
+        }
+    }
+
+    /** 拡大縮小の途中から呼ばれた場合は、見た目が飛ばないようその大きさから続ける */
+    private suspend fun showExpandingPage(expandingPage: TabsPageSnapshot) {
+        if (transitionImage == null) {
+            cardFraction.snapTo(1f)
+        }
+        imageAlpha.snapTo(1f)
+        transitionImage = expandingPage
     }
 
     /**
@@ -263,6 +312,7 @@ internal fun TabsPageTransitionImage(
         contentDescription = null,
         // カードの大きさのときにカードのプレビューと同じ見え方になるよう、TabCard と同じ切り抜きにする
         contentScale = ContentScale.Crop,
+        alignment = TabsLayoutDefaults.previewAlignment,
         modifier = modifier
             .layout { measurable, constraints ->
                 val boundsInWindow = lerp(
@@ -301,17 +351,7 @@ private fun PreviewTabsPageTransitionImage() {
         Rect(16.dp.toPx(), 160.dp.toPx(), 170.dp.toPx(), 270.dp.toPx())
     }
     val image = remember(pageBounds) {
-        ImageBitmap(pageBounds.width.roundToInt(), pageBounds.height.roundToInt()).also { bitmap ->
-            CanvasDrawScope().draw(
-                density = density,
-                layoutDirection = LayoutDirection.Ltr,
-                canvas = Canvas(bitmap),
-                size = pageBounds.size,
-            ) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFFFB300))))
-                drawCircle(Color.White, radius = size.minDimension / 4)
-            }
-        }
+        previewPageImage(size = pageBounds.size, density = density)
     }
     Box(
         modifier = Modifier
@@ -325,5 +365,20 @@ private fun PreviewTabsPageTransitionImage() {
             alpha = { 1f },
             modifier = Modifier.fillMaxSize(),
         )
+    }
+}
+
+internal fun previewPageImage(size: Size, density: Density): ImageBitmap {
+    return ImageBitmap(size.width.roundToInt(), size.height.roundToInt()).also { bitmap ->
+        CanvasDrawScope().draw(
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = Canvas(bitmap),
+            size = size,
+        ) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFFFB300))))
+            drawRect(Color.Red, size = Size(size.width, 48.dp.toPx()))
+            drawCircle(Color.White, radius = size.minDimension / 4)
+        }
     }
 }
