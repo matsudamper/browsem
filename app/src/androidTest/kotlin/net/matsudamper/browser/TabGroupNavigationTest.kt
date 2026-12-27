@@ -8,7 +8,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.time.Duration.Companion.seconds
-import net.matsudamper.browser.ui.tabs.TabsScreenTestTags
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

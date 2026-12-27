@@ -55,5 +55,8 @@ data class SiteSettingsScreenUiState(
         fun dismissClearDataConfirm()
         fun consumeClearDataResultMessage()
         fun openSavedFormInputs()
+
+        /** OS の位置情報権限要求の結果。許可された場合のみ「実際の位置情報」を保存する */
+        fun onLocationPermissionResult(granted: Boolean)
     }
 }

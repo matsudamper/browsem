@@ -892,6 +892,7 @@ private fun SettingsScreenPreviewContent(
                     override fun confirmBackup() = Unit
                     override fun dismissBackupConfirm() = Unit
                     override fun openDefaultBrowserSettings() = Unit
+                    override fun refreshDefaultBrowserStatus() = Unit
                 },
                 homepageType = HomepageType.HOMEPAGE_GOOGLE,
                 customHomepageUrl = "",

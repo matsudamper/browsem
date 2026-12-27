@@ -421,6 +421,7 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
     override fun dismissClearDataConfirm() = Unit
     override fun consumeClearDataResultMessage() = Unit
     override fun openSavedFormInputs() = Unit
+    override fun onLocationPermissionResult(granted: Boolean) = Unit
 }
 
 // 証明書・位置情報・マイク・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する

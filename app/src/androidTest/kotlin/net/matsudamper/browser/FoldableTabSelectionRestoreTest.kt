@@ -9,7 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
-import net.matsudamper.browser.ui.tabs.TabsScreenTestTags // pragma: allowlist secret
+import net.matsudamper.browser.ui.testtags.BrowserToolbarTestTags
+import net.matsudamper.browser.ui.testtags.TabsScreenTestTags // pragma: allowlist secret
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
