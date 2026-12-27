@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface AddressesScreenTestTags {
@@ -174,24 +175,26 @@ private fun AddressListItem(
 @Preview(showBackground = true)
 @Composable
 private fun PreviewAddressesScreen() {
-    AddressesScreen(
-        uiState = AddressesScreenUiState(
-            callbacks = object : AddressesScreenUiState.Callbacks {
-                override fun onClickAdd() = Unit
-                override fun onClickDeleteAll() = Unit
-                override fun onConfirmDeleteAll() = Unit
-                override fun onDismissDeleteAllDialog() = Unit
-            },
-            entries = listOf(
-                AddressesScreenUiState.EntryItem(
-                    id = 1,
-                    displayName = "山田 太郎",
-                    displayDetail = "〒1000001 東京都千代田区千代田1-1",
-                    listener = PreviewAddressesEntryListener,
+    BrowserTheme(darkTheme = false) {
+        AddressesScreen(
+            uiState = AddressesScreenUiState(
+                callbacks = object : AddressesScreenUiState.Callbacks {
+                    override fun onClickAdd() = Unit
+                    override fun onClickDeleteAll() = Unit
+                    override fun onConfirmDeleteAll() = Unit
+                    override fun onDismissDeleteAllDialog() = Unit
+                },
+                entries = listOf(
+                    AddressesScreenUiState.EntryItem(
+                        id = 1,
+                        displayName = "山田 太郎",
+                        displayDetail = "〒1000001 東京都千代田区千代田1-1",
+                        listener = PreviewAddressesEntryListener,
+                    ),
                 ),
+                showDeleteAllDialog = false,
             ),
-            showDeleteAllDialog = false,
-        ),
-        onBack = {},
-    )
+            onBack = {},
+        )
+    }
 }

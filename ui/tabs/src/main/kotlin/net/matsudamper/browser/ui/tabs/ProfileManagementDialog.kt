@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.data.ProfileIcon
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 
 /**
  * プロファイル管理ダイアログ。
@@ -518,29 +519,35 @@ internal val PreviewProfileSwitcherUiState = ProfileSwitcherUiState(
 @Composable
 @Preview
 private fun PreviewProfileManagementDialog() {
-    ProfileManagementDialog(
-        uiState = PreviewProfileSwitcherUiState,
-        onDismiss = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        ProfileManagementDialog(
+            uiState = PreviewProfileSwitcherUiState,
+            onDismiss = {},
+        )
+    }
 }
 
 @Composable
 @Preview
 private fun PreviewMoveTabToProfileDialog() {
-    MoveTabToProfileDialog(
-        profiles = PreviewProfileSwitcherUiState.profiles,
-        currentProfileId = ProfileId.DEFAULT,
-        onSelect = {},
-        onDismiss = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        MoveTabToProfileDialog(
+            profiles = PreviewProfileSwitcherUiState.profiles,
+            currentProfileId = ProfileId.DEFAULT,
+            onSelect = {},
+            onDismiss = {},
+        )
+    }
 }
 
 @Composable
 @Preview
 private fun PreviewProfileIconPickerDialog() {
-    ProfileIconPickerDialog(
-        currentIcon = ProfileIcon.WORK,
-        onIconSelected = {},
-        onDismiss = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        ProfileIconPickerDialog(
+            currentIcon = ProfileIcon.WORK,
+            onIconSelected = {},
+            onDismiss = {},
+        )
+    }
 }

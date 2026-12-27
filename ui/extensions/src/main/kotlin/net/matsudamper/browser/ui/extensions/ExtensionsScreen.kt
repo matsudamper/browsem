@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface ExtensionsScreenTestTags {
@@ -318,7 +319,7 @@ private fun previewExtension(
 @Preview(showBackground = true)
 @Composable
 private fun ExtensionsScreenLoadedPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         ExtensionsScreen(
             uiState = ExtensionsScreenUiState(
                 callbacks = previewCallbacks,
@@ -365,7 +366,7 @@ private fun ExtensionsScreenLoadedPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun ExtensionsScreenTogglingPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         ExtensionsScreen(
             uiState = ExtensionsScreenUiState(
                 callbacks = previewCallbacks,
@@ -396,7 +397,7 @@ private fun ExtensionsScreenTogglingPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun ExtensionsScreenInstallingPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         ExtensionsScreen(
             uiState = ExtensionsScreenUiState(
                 callbacks = previewCallbacks,
