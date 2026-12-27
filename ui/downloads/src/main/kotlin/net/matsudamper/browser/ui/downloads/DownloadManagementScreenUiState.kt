@@ -24,8 +24,6 @@ data class DownloadManagementScreenUiState(
 
         data class Completed(
             val fileUri: String,
-            /** 取得できない場合は null */
-            val fileSizeText: String?,
         ) : DownloadStatus
 
         /**
@@ -113,6 +111,9 @@ data class DownloadManagementScreenUiState(
 
         /** ファイル URI からプレビューを読み込む。サムネイルを取得できない場合は汎用アイコンを返す */
         suspend fun loadPreview(fileUri: String): Preview
+
+        /** 取得できない場合は null を返す */
+        suspend fun loadFileSizeText(fileUri: String): String?
     }
 }
 
@@ -126,6 +127,8 @@ internal object PreviewDownloadManagementCallbacks : DownloadManagementScreenUiS
             DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
         )
     }
+
+    override suspend fun loadFileSizeText(fileUri: String): String = "2.4 MB"
 }
 
 internal object PreviewDownloadItemListener : DownloadManagementScreenUiState.DownloadItem.Listener {
