@@ -24,6 +24,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
@@ -38,6 +39,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -263,6 +265,7 @@ internal fun TabsPageTransitionImage(
         contentDescription = null,
         // カードの大きさのときにカードのプレビューと同じ見え方になるよう、TabCard と同じ切り抜きにする
         contentScale = ContentScale.Crop,
+        alignment = TabsLayoutDefaults.previewAlignment,
         modifier = modifier
             .layout { measurable, constraints ->
                 val boundsInWindow = lerp(
@@ -301,17 +304,7 @@ private fun PreviewTabsPageTransitionImage() {
         Rect(16.dp.toPx(), 160.dp.toPx(), 170.dp.toPx(), 270.dp.toPx())
     }
     val image = remember(pageBounds) {
-        ImageBitmap(pageBounds.width.roundToInt(), pageBounds.height.roundToInt()).also { bitmap ->
-            CanvasDrawScope().draw(
-                density = density,
-                layoutDirection = LayoutDirection.Ltr,
-                canvas = Canvas(bitmap),
-                size = pageBounds.size,
-            ) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFFFB300))))
-                drawCircle(Color.White, radius = size.minDimension / 4)
-            }
-        }
+        previewPageImage(size = pageBounds.size, density = density)
     }
     Box(
         modifier = Modifier
@@ -325,5 +318,20 @@ private fun PreviewTabsPageTransitionImage() {
             alpha = { 1f },
             modifier = Modifier.fillMaxSize(),
         )
+    }
+}
+
+internal fun previewPageImage(size: Size, density: Density): ImageBitmap {
+    return ImageBitmap(size.width.roundToInt(), size.height.roundToInt()).also { bitmap ->
+        CanvasDrawScope().draw(
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = Canvas(bitmap),
+            size = size,
+        ) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFFFB300))))
+            drawRect(Color.Red, size = Size(size.width, 48.dp.toPx()))
+            drawCircle(Color.White, radius = size.minDimension / 4)
+        }
     }
 }

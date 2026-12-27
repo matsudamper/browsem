@@ -85,6 +85,7 @@ internal object TabsLayoutDefaults {
     val gridSpacing: Dp = 12.dp
     val floatingMenuPadding: Dp = 4.dp
     val previewCornerRadius: Dp = 8.dp
+    val previewAlignment: Alignment = Alignment.TopCenter
     const val cardAspectRatio: Float = 1f
 
     fun calculateColumns(availableWidth: Dp): Int {
