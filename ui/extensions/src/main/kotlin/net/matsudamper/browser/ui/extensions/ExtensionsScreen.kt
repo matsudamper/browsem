@@ -1,5 +1,6 @@
 package net.matsudamper.browser.ui.extensions
 
+import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -292,6 +293,7 @@ private fun ExtensionSectionHeader(
 private val previewCallbacks = object : ExtensionsScreenUiState.Callbacks {
     override fun refreshExtensions() = Unit
     override fun installExtensionFromFile() = Unit
+    override fun onExtensionFileSelected(uri: Uri?) = Unit
     override fun setExtensionsGloballyEnabled(enabled: Boolean) = Unit
     override fun dismissError() = Unit
 }

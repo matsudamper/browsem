@@ -53,14 +53,13 @@ internal fun SettingsNavContent(navActions: OuterNavActions) {
     val requestDefaultBrowserLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        settingsViewModel.onDefaultBrowserStatusChecked(
-            DefaultBrowserChecker.isDefaultBrowser(context),
-        )
+        settingsUiState?.callbacks?.refreshDefaultBrowserStatus()
     }
-    DisposableEffect(lifecycleOwner, settingsViewModel) {
+    val currentSettingsUiState by rememberUpdatedState(settingsUiState)
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                settingsViewModel.refreshDefaultBrowserStatus()
+                currentSettingsUiState?.callbacks?.refreshDefaultBrowserStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -71,15 +70,10 @@ internal fun SettingsNavContent(navActions: OuterNavActions) {
     LaunchedEffect(settingsViewModel) {
         settingsViewModel.eventHandler.receiveAsFlow().collect { handler ->
             handler(object : SettingsScreenViewModel.Event {
-                override fun onOpenMockLocationOnMap() {
-                    val settingsUiState = settingsViewModel.uiState.value ?: return
-                    val parts = settingsUiState.mockLocationInput.split(",")
-                    if (parts.size != 2) return
-                    val lat = parts[0].trim().toDoubleOrNull() ?: return
-                    val lng = parts[1].trim().toDoubleOrNull() ?: return
+                override fun onOpenMockLocationOnMap(latitude: Double, longitude: Double) {
                     val intent = Intent(
                         Intent.ACTION_VIEW,
-                        Uri.parse("geo:$lat,$lng?q=$lat,$lng"),
+                        Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude"),
                     )
                     try {
                         context.startActivity(intent)
@@ -104,10 +98,8 @@ internal fun SettingsNavContent(navActions: OuterNavActions) {
                     requestDefaultBrowserLauncher.launch(intent)
                 }
 
-                override fun onCheckDefaultBrowserStatus() {
-                    settingsViewModel.onDefaultBrowserStatusChecked(
-                        DefaultBrowserChecker.isDefaultBrowser(context),
-                    )
+                override fun isDefaultBrowser(): Boolean {
+                    return DefaultBrowserChecker.isDefaultBrowser(context)
                 }
             })
         }
@@ -144,7 +136,7 @@ internal fun ExtensionsNavContent(navActions: OuterNavActions) {
     val extensionFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        extensionsViewModel.onExtensionFileSelected(uri)
+        extensionsUiState.callbacks.onExtensionFileSelected(uri)
     }
     LaunchedEffect(extensionsViewModel) {
         extensionsViewModel.eventHandler.receiveAsFlow().collect {
@@ -249,7 +241,7 @@ internal fun DownloadsNavContent(
         if (workerId != null) {
             val id = runCatching { UUID.fromString(workerId) }.getOrNull()
             if (id != null) {
-                downloadsViewModel.requestHighlight(id)
+                highlightItemIdString = id.toString()
                 if (requestId != null) {
                     openRequest.consumeByWorkerIdEntries.value =
                         openRequest.consumeByWorkerIdEntries.value + (workerId to requestId)
@@ -271,10 +263,6 @@ internal fun DownloadsNavContent(
                         navigateToUrl(url)
                         navActions.popToRoot()
                     }
-                }
-
-                override fun highlightItem(id: UUID) {
-                    highlightItemIdString = id.toString()
                 }
             })
         }

@@ -3,7 +3,7 @@ compileSdk = "37"
 compileSdkMinor = "2"
 minSdk = "30"
 targetSdk = "36"
-agp = "9.5.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
@@ -22,7 +22,7 @@ mlkitGenaiPrompt = "1.0.0-beta4"
 coroutinesPlayServices = "1.11.0"
 mlkitLanguageId = "17.0.6"
 swiperefreshlayout = "1.2.0"
-lifecycleViewmodelCompose = "2.11.0"
+lifecycleViewmodelCompose = "2.11.1"
 media3 = "1.11.1"
 workManager = "2.12.0"
 room = "2.8.5"
@@ -31,6 +31,8 @@ koin = "4.2.2"
 koinPlugin = "1.2.3"
 androidxBrowser = "1.10.0"
 uiautomator = "2.4.1"
+benchmark = "1.5.0"
+profileinstaller = "1.4.1"
 detekt = "2.0.0-alpha.8"
 ktlint = "1.8.0"
 ktlintGradle = "14.2.0"
@@ -85,6 +87,8 @@ koin-androidx-compose = { module = "io.insert-koin:koin-androidx-compose", versi
 koin-annotations = { module = "io.insert-koin:koin-annotations", version.ref = "koin" }
 koinAndroidWorkManager = { module = "io.insert-koin:koin-androidx-workmanager", version.ref = "koin" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidxBrowser" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlintGradle" }
@@ -101,6 +105,8 @@ ktor-server-partial-content = { module = "io.ktor:ktor-server-partial-content", 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

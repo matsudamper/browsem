@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(project(":ui:common"))
+    implementation(project(":ui:test-tags"))
     implementation(project(":data"))
     implementation(project(":resources"))
 

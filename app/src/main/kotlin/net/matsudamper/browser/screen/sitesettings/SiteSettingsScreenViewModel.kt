@@ -97,17 +97,16 @@ internal class SiteSettingsScreenViewModel(
                 siteSettingsRepository.setGeolocationState(host, state)
             }
         }
-    }
 
-    /** OS の位置情報権限要求の結果。許可された場合のみ「実際の位置情報」を保存する */
-    fun onLocationPermissionResult(granted: Boolean) {
-        isLocationPermissionRequestInFlight = false
-        if (!granted) return
-        viewModelScope.launch {
-            siteSettingsRepository.setGeolocationState(
-                host = host,
-                state = SiteGeolocationState.SITE_GEOLOCATION_REAL,
-            )
+        override fun onLocationPermissionResult(granted: Boolean) {
+            isLocationPermissionRequestInFlight = false
+            if (!granted) return
+            viewModelScope.launch {
+                siteSettingsRepository.setGeolocationState(
+                    host = host,
+                    state = SiteGeolocationState.SITE_GEOLOCATION_REAL,
+                )
+            }
         }
     }
 
