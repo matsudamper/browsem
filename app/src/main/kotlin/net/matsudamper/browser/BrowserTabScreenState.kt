@@ -40,18 +40,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
-import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteGeolocationState
-import net.matsudamper.browser.data.SiteSettingsRepository
-import net.matsudamper.browser.data.crashlog.CrashLogRepository
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
-import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.semanticsearch.SemanticSearchConfig
-import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.ui.browser.BrowserScreenUiState
 import org.json.JSONObject
-import org.koin.compose.koinInject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -65,53 +59,38 @@ private const val TAG = "BrowserTabScreenState"
 
 /** タブ 1 つあたりに、サブフレーム由来の要求で起動確認を出す上限 */
 private const val MAX_SUBFRAME_EXTERNAL_APP_PROMPTS = 3
+private const val TABS_OPENING_RECAPTURE_SKIP_MILLIS = 300L
 
 private val PAGE_ZOOM_STEPS = listOf(20, 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200)
 
 @Composable
 internal fun rememberBrowserTabScreenState(
     browserTab: BrowserTab,
+    pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     homepageUrl: String,
     searchTemplate: String,
-    isSinglePageMode: Boolean = false,
-    webAppPinnedHost: String? = null,
-    onWebAppCrossDomainNavigation: ((String) -> Unit)? = null,
-    onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)? = null,
-    onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)? = null,
-    onRequestDownloadNotificationPermission: suspend () -> Unit = {},
-    onRequestAndroidPermissions: suspend (Array<String>) -> Array<String> = { emptyArray() },
-    externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener? = null,
-    externalTabInitialUrl: String? = null,
+    isSinglePageMode: Boolean,
+    webAppPinnedHost: String?,
+    onWebAppCrossDomainNavigation: ((String) -> Unit)?,
+    onHistoryRecord: (suspend (url: String, title: String, profileId: String) -> Long)?,
+    onHistoryTitleUpdate: (suspend (id: Long, title: String) -> Unit)?,
+    onRequestDownloadNotificationPermission: suspend () -> Unit,
+    onRequestAndroidPermissions: suspend (Array<String>) -> Array<String>,
+    externalDownloadDialogListener: BrowserScreenUiState.ExternalDownloadDialogListener?,
+    externalTabInitialUrl: String?,
 ): BrowserTabScreenState {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val geckoDownloadManager: GeckoDownloadManager = koinInject()
-    val findInPageWebExtension: FindInPageWebExtension = koinInject()
-    val devToolsWebExtension: DevToolsWebExtension = koinInject()
-    val siteSettingsRepository: SiteSettingsRepository = koinInject()
-    val settingsRepository: SettingsRepository = koinInject()
-    val webExtensionActionController: WebExtensionActionController = koinInject()
-    val pageTranslationWebExtension: PageTranslationWebExtension = koinInject()
-    val crashLogRepository: CrashLogRepository = koinInject()
-    val webAppShortcutManager: WebAppShortcutManager = koinInject()
-    val state = remember(browserTab) {
+    val state = remember(browserTab, pageCallbacks) {
         BrowserTabScreenState(
             browserTab = browserTab,
+            pageCallbacks = pageCallbacks,
             homepageUrl = homepageUrl,
             searchTemplate = searchTemplate,
             isSinglePageMode = isSinglePageMode,
             webAppPinnedHost = webAppPinnedHost,
             onWebAppCrossDomainNavigation = onWebAppCrossDomainNavigation,
             coroutineScope = coroutineScope,
-            geckoDownloadManager = geckoDownloadManager,
-            findInPageWebExtension = findInPageWebExtension,
-            devToolsWebExtension = devToolsWebExtension,
-            siteSettingsRepository = siteSettingsRepository,
-            settingsRepository = settingsRepository,
-            webExtensionActionController = webExtensionActionController,
-            pageTranslationWebExtension = pageTranslationWebExtension,
-            crashLogRepository = crashLogRepository,
-            webAppShortcutManager = webAppShortcutManager,
             context = context,
             onHistoryRecord = onHistoryRecord,
             onHistoryTitleUpdate = onHistoryTitleUpdate,
@@ -147,15 +126,7 @@ internal class BrowserTabScreenState(
     webAppPinnedHost: String? = null,
     onWebAppCrossDomainNavigation: ((String) -> Unit)? = null,
     private val coroutineScope: CoroutineScope,
-    private val geckoDownloadManager: GeckoDownloadManager,
-    internal val findInPageWebExtension: FindInPageWebExtension,
-    internal val devToolsWebExtension: DevToolsWebExtension,
-    private val siteSettingsRepository: SiteSettingsRepository,
-    private val settingsRepository: SettingsRepository,
-    private val webExtensionActionController: WebExtensionActionController,
-    private val pageTranslationWebExtension: PageTranslationWebExtension,
-    private val crashLogRepository: CrashLogRepository,
-    private val webAppShortcutManager: WebAppShortcutManager,
+    private val pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
     private val context: Context,
     private val onRequestDownloadNotificationPermission: suspend () -> Unit = {},
     private val onRequestAndroidPermissions: suspend (Array<String>) -> Array<String> = { emptyArray() },
@@ -209,9 +180,7 @@ internal class BrowserTabScreenState(
 
     val translation = BrowserTabTranslationState(
         coroutineScope = coroutineScope,
-        pageTranslationWebExtension = pageTranslationWebExtension,
-        crashLogRepository = crashLogRepository,
-        session = { session },
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         loadOriginalPage = { url ->
             clearPageLoadError()
@@ -220,15 +189,13 @@ internal class BrowserTabScreenState(
     )
 
     val findInPage = FindInPageState(
-        findInPageWebExtension = findInPageWebExtension,
+        pageCallbacks = pageCallbacks,
         session = { session },
     )
 
     val semanticFindInPage = SemanticFindInPageState(
         coroutineScope = coroutineScope,
-        pageTranslationWebExtension = pageTranslationWebExtension,
-        findInPageWebExtension = findInPageWebExtension,
-        session = { session },
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         semanticSearchConfig = {
             SemanticSearchConfig(
@@ -315,11 +282,11 @@ internal class BrowserTabScreenState(
 
     val webShareFilesState = WebShareFilesState(coroutineScope)
 
-    val sitePermissionDialogState = SitePermissionDialogState(siteSettingsRepository)
+    val sitePermissionDialogState = SitePermissionDialogState(pageCallbacks)
 
     val downloadState = TabDownloadState(
         coroutineScope = coroutineScope,
-        geckoDownloadManager = geckoDownloadManager,
+        pageCallbacks = pageCallbacks,
         currentPageUrl = { currentPageUrl },
         onRequestNotificationPermission = onRequestDownloadNotificationPermission,
         onDownloadResolved = { responseUri -> finishExternalDownloadTabIfNeeded(responseUri) },
@@ -380,6 +347,7 @@ internal class BrowserTabScreenState(
     // ドメイン遷移後も古いプレビューが残らないよう、プレビュー取得済みでも毎回更新する。
     var capturePreviewRequestCount by mutableIntStateOf(0)
         private set
+    private var tabsOpeningCaptureUptimeMillis = 0L
 
     // false の間は captureTabPreview() が早期 return する。状態遷移が想定どおりに進まないと
     // プレビューが永遠に保存されなくなるため、遷移はすべて理由付きでログに残す。
@@ -444,8 +412,8 @@ internal class BrowserTabScreenState(
             "init previewCaptureReady=$previewCaptureReady (tabId=${browserTab.tabId} hasPreview=${browserTab.previewBitmap?.isNotEmpty() == true} hasSessionState=${browserTab.sessionState.isNotBlank()})",
         )
         coroutineScope.launch {
-            settingsRepository.settings.collect { settings ->
-                extensionActionOrder = settings.extensionActionOrderList
+            pageCallbacks.extensionActionOrder.collect { order ->
+                extensionActionOrder = order
             }
         }
     }
@@ -453,8 +421,7 @@ internal class BrowserTabScreenState(
     /** このタブに対して有効な拡張機能アクションを、ユーザーが決めた並び順で返す */
     val extensionActions: List<WebExtensionActionController.ActionUiState>
         get() = sortByExtensionActionOrder(
-            items = webExtensionActionController.actions(
-                session,
+            items = pageCallbacks.extensionActions(
                 object : WebExtensionActionController.ActionClickHandler {
                     override fun onActionClick(extensionId: String) {
                         onExtensionActionClick(extensionId)
@@ -581,7 +548,7 @@ internal class BrowserTabScreenState(
 
     /** 拡張機能アイコンの短押し。ポップアップを持つ拡張機能はダイアログで表示される */
     fun onExtensionActionClick(extensionId: String) {
-        webExtensionActionController.click(session, extensionId)
+        pageCallbacks.onClickExtensionAction(extensionId)
     }
 
     /** 長押しドラッグ中の並び替え。ドラッグが終わるまでは永続化しない */
@@ -606,13 +573,13 @@ internal class BrowserTabScreenState(
         )
         extensionActionOrder = merged
         coroutineScope.launch {
-            settingsRepository.setExtensionActionOrder(merged)
+            pageCallbacks.onSaveExtensionActionOrder(merged)
         }
     }
 
     /** 拡張機能ポップアップを閉じ、表示に使っていたセッションを破棄する */
     fun dismissExtensionActionPopup() {
-        webExtensionActionController.closePopup(session)
+        pageCallbacks.onCloseExtensionActionPopup()
         extensionActionPopup = null
     }
 
@@ -641,7 +608,7 @@ internal class BrowserTabScreenState(
     /** 開発者ツールダイアログを開き、最新のフォーカス情報を問い合わせる */
     fun openDevTools() {
         showDevTools = true
-        devToolsWebExtension.requestFocusedInput(session)
+        pageCallbacks.onRequestDevToolsFocusedInput()
     }
 
     fun copyFocusedInputId() {
@@ -677,17 +644,17 @@ internal class BrowserTabScreenState(
     }
 
     fun sharePage() {
-        shareText("$currentPageTitle\n$currentPageUrl")
+        launchShareChooser(buildPageShareChooserIntent(title = currentPageTitle, url = currentPageUrl))
     }
 
     fun shareText(text: String) {
-        launchPlainTextShare(body = text)
+        val shareIntent = buildPlainTextShareIntent(body = text, subject = null)
+        launchShareChooser(Intent.createChooser(shareIntent, null))
     }
 
-    private fun launchPlainTextShare(body: String, subject: String? = null) {
+    private fun launchShareChooser(chooserIntent: Intent) {
         try {
-            val intent = buildPlainTextShareIntent(body, subject)
-            context.startActivity(Intent.createChooser(intent, null))
+            context.startActivity(chooserIntent)
         } catch (_: ActivityNotFoundException) {
             // ツールバー共有は Web Share API ではないため、起動失敗時は何もしない
         }
@@ -829,8 +796,7 @@ internal class BrowserTabScreenState(
         )
         val fallbackFavicon = browserTab.faviconBitmap
         coroutineScope.launch {
-            val isPinned = requestPinRegisteredWebAppToHome(
-                webAppShortcutManager = webAppShortcutManager,
+            val isPinned = pageCallbacks.onRequestPinRegisteredWebAppToHome(
                 target = target,
                 fallbackFavicon = fallbackFavicon,
             )
@@ -859,10 +825,10 @@ internal class BrowserTabScreenState(
         dismissContextMenu()
     }
 
-    fun captureTabPreview(geckoView: GeckoView, onCaptured: (() -> Unit)? = null) {
+    fun captureTabPreview(geckoView: GeckoView, onCaptured: ((Bitmap?) -> Unit)? = null) {
         if (!shouldCaptureTabPreview(previewCaptureReady)) {
             Log.d(TAG, "captureTabPreview skipped: previewCaptureReady=false (tabId=${browserTab.tabId} url=$currentPageUrl)")
-            onCaptured?.invoke()
+            onCaptured?.invoke(null)
             return
         }
         Log.d(TAG, "captureTabPreview start (tabId=${browserTab.tabId} url=$currentPageUrl)")
@@ -870,11 +836,11 @@ internal class BrowserTabScreenState(
             { bitmap ->
                 val previewBitmap = bitmap ?: run {
                     Log.w(TAG, "capturePixels returned null bitmap (tabId=${browserTab.tabId})")
-                    onCaptured?.invoke()
+                    onCaptured?.invoke(null)
                     return@accept
                 }
                 // ビットマップ取得済みのため、セッションリリースはこの後でも問題ない
-                onCaptured?.invoke()
+                onCaptured?.invoke(previewBitmap)
                 // coroutineScope はタブ切替ナビゲーション直後に Composable が composition から
                 // 外れるとキャンセルされる。compress〜保存は独立したスコープで完走させる。
                 val tabIdForLog = browserTab.tabId
@@ -918,14 +884,31 @@ internal class BrowserTabScreenState(
             },
             { error ->
                 Log.w(TAG, "capturePixels error (tabId=${browserTab.tabId})", error)
-                onCaptured?.invoke()
+                onCaptured?.invoke(null)
             },
         )
     }
 
-    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView) {
+    fun flushAndCaptureForTabSwitch(geckoViewRef: GeckoView, onCaptured: ((Bitmap?) -> Unit)?) {
         session.flushSessionState()
-        captureTabPreview(geckoViewRef)
+        if (onCaptured != null) {
+            tabsOpeningCaptureUptimeMillis = SystemClock.uptimeMillis()
+        }
+        captureTabPreview(geckoViewRef, onCaptured)
+    }
+
+    /**
+     * 画面が一時停止したときのプレビュー撮影。
+     * タブ一覧を開いた直後の一時停止では、開く操作で撮った内容と同じになるうえ
+     * 遷移アニメーションと重なって描画が詰まるため省く。
+     */
+    fun captureTabPreviewOnPause(geckoView: GeckoView) {
+        val elapsedMillis = SystemClock.uptimeMillis() - tabsOpeningCaptureUptimeMillis
+        if (elapsedMillis < TABS_OPENING_RECAPTURE_SKIP_MILLIS) {
+            Log.d(TAG, "captureTabPreviewOnPause skipped: captured for tabs opening just before (tabId=${browserTab.tabId})")
+        } else {
+            captureTabPreview(geckoView)
+        }
     }
 
     override fun onCanGoBackChanged(value: Boolean) {
@@ -1450,7 +1433,7 @@ internal class BrowserTabScreenState(
             // 要求（uri が iframe のオリジン）も表示中ページのホストで判定する
             val host = extractSiteHost(currentPageUrl) ?: uri?.let { extractSiteHost(it) }
             val allow = host != null &&
-                runCatching { siteSettingsRepository.getGeolocationState(host) }.getOrNull() ==
+                runCatching { pageCallbacks.findGeolocationState(host) }.getOrNull() ==
                 SiteGeolocationState.SITE_GEOLOCATION_REAL
             if (completed.compareAndSet(false, true)) {
                 onResult(allow)
