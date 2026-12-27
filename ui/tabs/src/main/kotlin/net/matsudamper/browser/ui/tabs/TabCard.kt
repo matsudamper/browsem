@@ -49,73 +49,82 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 
 @Composable
 @Preview
 private fun PreviewTabCardShortTitle() {
-    TabCard(
-        tab = previewTabData(id = "1", title = "Google"),
-        selected = false,
-        bitmapCache = LruCache(1),
-        previewListener = null,
-        modifier = Modifier
-            .width(160.dp)
-            .height(220.dp),
-    )
+    BrowserTheme(darkTheme = false) {
+        TabCard(
+            tab = previewTabData(id = "1", title = "Google"),
+            selected = false,
+            bitmapCache = LruCache(1),
+            previewListener = null,
+            modifier = Modifier
+                .width(160.dp)
+                .height(220.dp),
+        )
+    }
 }
 
 @Composable
 @Preview
 private fun PreviewTabCardLongTitle() {
-    TabCard(
-        tab = previewTabData(
-            id = "2",
-            title = "GitHub - matsudamper/browsem: Android Browser App",
-        ),
-        selected = false,
-        bitmapCache = LruCache(1),
-        previewListener = null,
-        modifier = Modifier
-            .width(160.dp)
-            .height(220.dp),
-    )
+    BrowserTheme(darkTheme = false) {
+        TabCard(
+            tab = previewTabData(
+                id = "2",
+                title = "GitHub - matsudamper/browsem: Android Browser App",
+            ),
+            selected = false,
+            bitmapCache = LruCache(1),
+            previewListener = null,
+            modifier = Modifier
+                .width(160.dp)
+                .height(220.dp),
+        )
+    }
 }
 
 @Composable
 @Preview
 private fun PreviewTabCardVeryLongTitle() {
-    TabCard(
-        tab = previewTabData(
-            id = "3",
-            title = "非常に長いタイトルで最大フォントでは2行に収まらず縮小が必要になるケースのサンプルテキスト",
-        ),
-        selected = false,
-        bitmapCache = LruCache(1),
-        previewListener = null,
-        modifier = Modifier
-            .width(160.dp)
-            .height(220.dp),
-    )
+    BrowserTheme(darkTheme = false) {
+        TabCard(
+            tab = previewTabData(
+                id = "3",
+                title = "非常に長いタイトルで最大フォントでは2行に収まらず縮小が必要になるケースのサンプルテキスト",
+            ),
+            selected = false,
+            bitmapCache = LruCache(1),
+            previewListener = null,
+            modifier = Modifier
+                .width(160.dp)
+                .height(220.dp),
+        )
+    }
 }
 
 @Composable
 @Preview
 private fun PreviewTabCardPageImage() {
-    val density = LocalDensity.current
-    val previewImage = remember { TabPreviewImage(byteArrayOf()) }
-    val bitmapCache = remember(density) {
-        val pageSize = with(density) { Size(360.dp.toPx(), 640.dp.toPx()) }
-        LruCache<TabPreviewImage, Bitmap>(1).apply {
-            put(previewImage, previewPageImage(size = pageSize, density = density).asAndroidBitmap())
+    BrowserTheme(darkTheme = false) {
+        val density = LocalDensity.current
+        val previewImage = remember { TabPreviewImage(byteArrayOf()) }
+        val bitmapCache = remember(density) {
+            val pageSize = with(density) { Size(360.dp.toPx(), 640.dp.toPx()) }
+            LruCache<TabPreviewImage, Bitmap>(1).apply {
+                put(previewImage, previewPageImage(size = pageSize, density = density).asAndroidBitmap())
+            }
         }
+        TabCard(
+            tab = previewTabData(id = "4", title = "Google", previewImage = previewImage),
+            selected = true,
+            bitmapCache = bitmapCache,
+            previewListener = null,
+            modifier = Modifier.size(180.dp),
+        )
     }
-    TabCard(
-        tab = previewTabData(id = "4", title = "Google", previewImage = previewImage),
-        selected = true,
-        bitmapCache = bitmapCache,
-        previewListener = null,
-        modifier = Modifier.size(180.dp),
-    )
 }
 
 @Composable

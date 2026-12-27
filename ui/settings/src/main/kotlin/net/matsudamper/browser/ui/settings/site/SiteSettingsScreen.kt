@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SitePermissionState
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 import net.matsudamper.browser.ui.settings.CollapsibleSettingSection
 import net.matsudamper.browser.ui.settings.R
@@ -428,7 +429,7 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenWithFormInputPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -449,7 +450,7 @@ private fun SiteSettingsScreenWithFormInputPreview() {
 @Preview(showBackground = true, heightDp = 1400)
 @Composable
 private fun SiteSettingsScreenPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -477,7 +478,7 @@ private fun SiteSettingsScreenPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenGeolocationOnlyPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -499,7 +500,7 @@ private fun SiteSettingsScreenGeolocationOnlyPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenAutoplayOnlyPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -521,7 +522,7 @@ private fun SiteSettingsScreenAutoplayOnlyPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenShortContentPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -543,7 +544,7 @@ private fun SiteSettingsScreenShortContentPreview() {
 @Preview(showBackground = true, widthDp = 800, heightDp = 360)
 @Composable
 private fun SiteSettingsScreenLandscapePreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -564,7 +565,7 @@ private fun SiteSettingsScreenLandscapePreview() {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenNoRequestedPermissionPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
@@ -585,7 +586,7 @@ private fun SiteSettingsScreenNoRequestedPermissionPreview() {
 @Preview(showBackground = true, name = "TLS証明書展開")
 @Composable
 private fun SiteSettingsScreenTlsCertificateExpandedPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         CollapsibleSettingSection(
             title = "TLS証明書",
             initiallyExpanded = true,
@@ -606,7 +607,7 @@ private fun SiteSettingsScreenTlsCertificateExpandedPreview() {
 @Preview(showBackground = true, name = "TLS証明書折りたたみ")
 @Composable
 private fun SiteSettingsScreenTlsCertificateCollapsedPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         CollapsibleSettingSection(title = "TLS証明書") {
             CertificateInfoRow(label = "発行先", value = "www.example.com")
             CertificateInfoRow(label = "発行者", value = "Example CA")
@@ -617,7 +618,7 @@ private fun SiteSettingsScreenTlsCertificateCollapsedPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenClearCookieConfirmPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
