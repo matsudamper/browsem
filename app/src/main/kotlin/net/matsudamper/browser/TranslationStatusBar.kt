@@ -62,6 +62,7 @@ internal fun TranslationStatusBar(
     state: TranslationState,
     onRevert: () -> Unit,
     onDismissError: () -> Unit,
+    modifier: Modifier = Modifier,
     /** 失敗理由。どの段階で失敗したかを利用者が判別できるようにする */
     errorMessage: String? = null,
     /** 継続翻訳の進捗。未完了の間は翻訳済みではなく進捗を表示する */
@@ -74,7 +75,6 @@ internal fun TranslationStatusBar(
     toLanguageOptions: List<String>? = null,
     onFromLanguageSelected: (String) -> Unit = {},
     onToLanguageSelected: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     if (state == TranslationState.Idle) return
 
