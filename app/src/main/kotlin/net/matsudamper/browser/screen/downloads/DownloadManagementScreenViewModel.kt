@@ -71,15 +71,13 @@ internal class DownloadManagementScreenViewModel(
         override suspend fun loadPreview(fileUri: String): DownloadManagementScreenUiState.Preview {
             return this@DownloadManagementScreenViewModel.loadPreview(fileUri)
         }
+
+        override suspend fun loadFileSizeText(fileUri: String): String? {
+            return this@DownloadManagementScreenViewModel.loadFileSizeText(fileUri)
+        }
     }
 
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
-
-    /**
-     * 完了済みファイルのサイズのキャッシュ。キーはファイル URI。
-     * 進捗更新のたびに一覧全体が再発火するため、完了済みファイルを毎回 ContentResolver に問い合わせない
-     */
-    private val completedFileSizeCache = mutableMapOf<String, Long?>()
 
     /** resumeDownload から最新のレコードを参照するためのキャッシュ */
     private var currentRecords: List<DownloadRecord> = listOf()
@@ -104,8 +102,7 @@ internal class DownloadManagementScreenViewModel(
                     return@collectLatest
                 }
                 currentRecords = records
-                val completedFileSizes = loadCompletedFileSizes(records)
-                val items = records.map { record -> record.toDownloadItem(completedFileSizes) }
+                val items = records.map { record -> record.toDownloadItem() }
                 val hasClearableHistory =
                     records.any { it.status !in ACTIVE_DOWNLOAD_STATUSES } &&
                         records.none { it.status in ACTIVE_DOWNLOAD_STATUSES }
@@ -210,16 +207,10 @@ internal class DownloadManagementScreenViewModel(
      * DB の totalRead は進捗更新を間引いているため最終サイズにならないことがある。
      * 実ファイルのサイズを ContentResolver から取得する
      */
-    private suspend fun loadCompletedFileSizes(records: List<DownloadRecord>): Map<String, Long?> {
-        val completedFileUris = records
-            .filter { it.status == DownloadRecordStatus.SUCCEEDED }
-            .mapNotNull { it.fileUri }
-        withContext(Dispatchers.IO) {
-            completedFileUris
-                .filterNot { it in completedFileSizeCache }
-                .forEach { uri -> completedFileSizeCache[uri] = querySize(uri.toUri()) }
+    private suspend fun loadFileSizeText(fileUri: String): String? {
+        return withContext(Dispatchers.IO) {
+            querySize(fileUri.toUri())?.let { DownloadByteFormat.format(it) }
         }
-        return completedFileUris.associateWith { completedFileSizeCache[it] }
     }
 
     private fun querySize(uri: Uri): Long? {
@@ -232,17 +223,12 @@ internal class DownloadManagementScreenViewModel(
         }.getOrNull()
     }
 
-    private fun DownloadRecord.toDownloadItem(
-        completedFileSizes: Map<String, Long?>,
-    ): DownloadManagementScreenUiState.DownloadItem {
+    private fun DownloadRecord.toDownloadItem(): DownloadManagementScreenUiState.DownloadItem {
         val uiStatus = when (status) {
             DownloadRecordStatus.SUCCEEDED -> {
                 val uri = fileUri
                 if (uri != null) {
-                    DownloadManagementScreenUiState.DownloadStatus.Completed(
-                        fileUri = uri,
-                        fileSizeText = completedFileSizes[uri]?.let { DownloadByteFormat.format(it) },
-                    )
+                    DownloadManagementScreenUiState.DownloadStatus.Completed(fileUri = uri)
                 } else {
                     DownloadManagementScreenUiState.DownloadStatus.Failed(
                         resumeButtonVisible = false,
