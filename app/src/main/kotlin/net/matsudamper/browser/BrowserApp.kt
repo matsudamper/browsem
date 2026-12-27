@@ -7,6 +7,7 @@ import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -24,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -650,8 +653,25 @@ private fun MainBrowserContent(
                     DisposableEffect(Unit) {
                         onDispose { navController.disposeTabs() }
                     }
-                    // NavDisplay の予測型バックはスライドで閉じるため、カードをページへ拡大する遷移で閉じるよう戻る操作を引き取る
-                    BackHandler(enabled = innerBackStack.lastOrNull() is BrowserNavDestination.Tabs) {
+                    val canExpandToSelectedPage by remember(navController, tabsTransitionState) {
+                        derivedStateOf {
+                            val selectedTabId = navController.getSelectedTab()
+                            selectedTabId != null && tabsTransitionState.canExpandToPage(selectedTabId)
+                        }
+                    }
+                    // カードをページへ拡大できない場合は引き取らず、NavDisplay の予測型バックによるスライドで閉じる
+                    PredictiveBackHandler(
+                        enabled = innerBackStack.lastOrNull() is BrowserNavDestination.Tabs && canExpandToSelectedPage,
+                    ) { backEvents ->
+                        val selectedTabId = navController.getSelectedTab()
+                        if (selectedTabId == null) {
+                            backEvents.collect {}
+                        } else {
+                            tabsTransitionState.followBackGesture(
+                                tabId = selectedTabId,
+                                progress = backEvents.map { it.progress },
+                            )
+                        }
                         navController.back()
                     }
                     LaunchedEffect(tabsViewModel) {
