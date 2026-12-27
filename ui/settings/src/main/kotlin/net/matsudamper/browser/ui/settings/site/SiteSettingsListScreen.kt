@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 sealed interface SiteSettingsListScreenTestTags {
@@ -147,7 +148,7 @@ fun SiteSettingsListScreen(
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsListScreenPreview() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         SiteSettingsListScreen(
             uiState = SiteSettingsListScreenUiState(
                 callbacks = object : SiteSettingsListScreenUiState.Callbacks {

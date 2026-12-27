@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.matsudamper.browser.data.TabGroupData
 import net.matsudamper.browser.data.TabGroupId
+import net.matsudamper.browser.ui.common.BrowserTheme
 
 /**
  * タブの移動先グループを選択するダイアログ。
@@ -65,14 +66,16 @@ internal fun MoveTabToGroupDialog(
 @Composable
 @Preview
 private fun PreviewMoveTabToGroupDialog() {
-    MoveTabToGroupDialog(
-        groups = listOf(
-            TabGroupData(TabGroupId("g1"), "デフォルト"),
-            TabGroupData(TabGroupId("g2"), "開発"),
-            TabGroupData(TabGroupId("g3"), "調べ物"),
-        ),
-        currentGroupIndex = 0,
-        onGroupSelected = {},
-        onDismiss = {},
-    )
+    BrowserTheme(darkTheme = false) {
+        MoveTabToGroupDialog(
+            groups = listOf(
+                TabGroupData(TabGroupId("g1"), "デフォルト"),
+                TabGroupData(TabGroupId("g2"), "開発"),
+                TabGroupData(TabGroupId("g3"), "調べ物"),
+            ),
+            currentGroupIndex = 0,
+            onGroupSelected = {},
+            onDismiss = {},
+        )
+    }
 }

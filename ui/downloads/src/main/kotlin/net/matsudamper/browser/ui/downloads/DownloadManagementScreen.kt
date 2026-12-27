@@ -64,6 +64,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.resources.R as ResourcesR
+import net.matsudamper.browser.ui.common.BrowserTheme
 import net.matsudamper.browser.ui.common.StatusBarAppearanceEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -521,7 +522,7 @@ private fun formatBytes(bytes: Long): String = when {
 @Preview(name = "ダウンロード中")
 @Composable
 private fun PreviewInProgress() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -551,7 +552,7 @@ private fun PreviewInProgress() {
 @Preview(name = "一時停止中")
 @Composable
 private fun PreviewPaused() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -581,7 +582,7 @@ private fun PreviewPaused() {
 @Preview(name = "一時停止・再開不可")
 @Composable
 private fun PreviewPausedCannotResume() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -611,7 +612,7 @@ private fun PreviewPausedCannotResume() {
 @Preview(name = "失敗・再開可能")
 @Composable
 private fun PreviewFailedCanResume() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -647,7 +648,7 @@ private fun PreviewCompletedWithThumbnail() {
             )
         }
     }
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -686,7 +687,7 @@ private fun PreviewCompletedWithAppIcon() {
             }
         }
     }
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -716,7 +717,7 @@ private fun PreviewCompletedFileTypeIcons() {
         "song.flac" to DownloadManagementScreenUiState.DownloadFileType.AUDIO,
         "unknown.bin" to DownloadManagementScreenUiState.DownloadFileType.UNKNOWN,
     )
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         Column {
             samples.forEachIndexed { index, (fileName, fileType) ->
                 DownloadItemRow(
@@ -743,7 +744,7 @@ private fun PreviewCompletedFileTypeIcons() {
 @Preview(name = "失敗・再開不可")
 @Composable
 private fun PreviewFailedCannotResume() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -771,7 +772,7 @@ private fun PreviewFailedCannotResume() {
 @Preview(name = "長いファイル名・2行表示")
 @Composable
 private fun PreviewLongFileName() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadItemRow(
             item = DownloadManagementScreenUiState.DownloadItem(
                 id = UUID.randomUUID(),
@@ -798,7 +799,7 @@ private fun PreviewLongFileName() {
 @Preview(name = "ダウンロード管理画面", showBackground = true)
 @Composable
 private fun PreviewDownloadManagementScreen() {
-    MaterialTheme {
+    BrowserTheme(darkTheme = false) {
         DownloadManagementScreen(
             uiState = DownloadManagementScreenUiState(
                 isLoading = false,
