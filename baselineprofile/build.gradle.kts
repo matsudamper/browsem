@@ -35,6 +35,18 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        val artifactsLoader = variant.artifacts.getBuiltArtifactsLoader()
+        variant.instrumentationRunnerArguments.put(
+            "targetAppId",
+            variant.testedApks.map { testedApks ->
+                requireNotNull(artifactsLoader.load(testedApks)) { "計測対象の APK が見つからない" }.applicationId
+            },
+        )
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
