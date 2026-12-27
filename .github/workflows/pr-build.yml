@@ -77,14 +77,14 @@ jobs:
 
       - name: Upload APK to S3
         id: upload_s3
-        uses: matsudamper/actions/upload-matsudamper-s3@b23e18acbc459f662854bf84ec879d3e63793193 # v1.3.0
+        uses: matsudamper/actions/upload-matsudamper-s3@f39b60e3c2f3c6d156b88694de8a3302a5488d06 # v1.4.1
         continue-on-error: true
         with:
           file_path: ${{ env.S3_APK_PATH }}
 
       - name: Generate and Upload GitHub QR code
         id: github_qr_artifact
-        uses: matsudamper/actions/upload-qr-code@b23e18acbc459f662854bf84ec879d3e63793193 # v1.3.0
+        uses: matsudamper/actions/upload-qr-code@f39b60e3c2f3c6d156b88694de8a3302a5488d06 # v1.4.1
         with:
           url: ${{ steps.upload_apk.outputs.artifact-url }}
           output_path: qrcode-github.png
@@ -93,14 +93,14 @@ jobs:
       - name: Generate and Upload S3 QR code
         if: steps.upload_s3.outputs.url != ''
         id: s3_qr_artifact
-        uses: matsudamper/actions/upload-qr-code@b23e18acbc459f662854bf84ec879d3e63793193 # v1.3.0
+        uses: matsudamper/actions/upload-qr-code@f39b60e3c2f3c6d156b88694de8a3302a5488d06 # v1.4.1
         with:
           url: ${{ steps.upload_s3.outputs.url }}
           output_path: qrcode-s3.png
           artifact_name: apk-qr-code-s3
 
       - name: Comment APK download URLs
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: apk-download
           recreate: true

@@ -22,18 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import java.net.URI
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import net.matsudamper.browser.data.SettingsRepository
-import net.matsudamper.browser.data.history.HistoryRepository
-import net.matsudamper.browser.data.resolvedSearchTemplate
-import net.matsudamper.browser.data.websuggestion.WebSuggestionRepository
-import net.matsudamper.browser.feature.media.MediaWebExtension
-import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
 import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.common.BrowserTheme
@@ -50,12 +42,6 @@ import org.mozilla.geckoview.GeckoRuntime
 class WebAppActivity : ComponentActivity() {
     private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
-    private val themeColorExtension: ThemeColorWebExtension by inject()
-    private val mediaWebExtension: MediaWebExtension by inject()
-    private val settingsRepository: SettingsRepository by inject()
-    private val historyRepository: HistoryRepository by inject()
-    private val webSuggestionRepository: WebSuggestionRepository by inject()
-
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
 
     private val requestDownloadNotificationPermissionLauncher = registerForActivityResult(
@@ -83,120 +69,98 @@ class WebAppActivity : ComponentActivity() {
             restoresSession = savedInstanceState != null,
         )
         setContent {
-            val settings by settingsRepository.settings.collectAsState(initial = null)
-            val browserSettings = settings ?: return@setContent
-            val runtime = geckoRuntime ?: return@setContent
+            // ViewModel は GeckoRuntime を必要とするため、初期化を待ってから触る。
+            if (geckoRuntime == null) return@setContent
+            val browserViewModel: WebAppBrowserViewModel = koinViewModel { parametersOf(launchRequest) }
+            val currentUiState by browserViewModel.uiState.collectAsState()
+            val uiState = currentUiState ?: return@setContent
+            val callbacks = uiState.callbacks
+            LaunchedEffect(browserViewModel) {
+                browserViewModel.eventHandler.receiveAsFlow().collect { handler ->
+                    handler(object : WebAppBrowserViewModel.Event {
+                        override fun startCustomTabForWindowOpen(handoffToken: String) {
+                            this@WebAppActivity.startCustomTabForWindowOpen(handoffToken)
+                        }
 
-            LaunchedEffect(browserSettings.enableThirdPartyCa) {
-                runtime.settings.setEnterpriseRootsEnabled(browserSettings.enableThirdPartyCa)
+                        override fun relaunch(launchInfo: WebAppLaunchInfo) {
+                            startActivity(WebAppLaunchUri.createIntent(this@WebAppActivity, launchInfo))
+                            finishAndRemoveTask()
+                        }
+                    })
+                }
             }
 
-            BrowserTheme(themeMode = browserSettings.themeMode) {
-                WebAuthnCompatStartupGate(runtime = runtime) {
-                    val browserViewModel: WebAppBrowserViewModel = koinViewModel { parametersOf(launchRequest) }
-                    LaunchedEffect(browserViewModel) {
-                        browserViewModel.eventHandler.receiveAsFlow().collect { handler ->
-                            handler(object : WebAppBrowserViewModel.Event {
-                                override fun relaunch(launchInfo: WebAppLaunchInfo) {
-                                    startActivity(WebAppLaunchUri.createIntent(this@WebAppActivity, launchInfo))
-                                    finishAndRemoveTask()
-                                }
-                            })
-                        }
-                    }
-                    val browserTabController = browserViewModel.browserTabController
-                    val browserSessionLifecycleController = browserViewModel.browserSessionLifecycleController
-                    val reevaluateOpenerRetention: () -> Unit = {
-                        WindowOpenSessionPolicy.postAfterFrame {
-                            browserSessionLifecycleController.retainOpenersOfLivePopups(
-                                tabs = browserTabController.tabs,
-                                selectedTabId = browserTabController.selectedTabId,
-                            )
-                        }
-                    }
-                    val webAppScreenViewModel: WebAppScreenViewModel = koinViewModel()
-                    val uiState by webAppScreenViewModel.uiState.collectAsState()
+            BrowserTheme(themeMode = uiState.settings.themeMode) {
+                val webAppScreenViewModel: WebAppScreenViewModel = koinViewModel()
+                val screenUiState by webAppScreenViewModel.uiState.collectAsState()
 
-                    BrowserAppShell(
-                        browserTabController = browserTabController,
-                        browserSessionLifecycleController = browserSessionLifecycleController,
-                        runtime = runtime,
-                    ) { outerNavActions ->
-                        val webAppTab by browserViewModel.webAppTab.collectAsState()
-                        val currentWebAppTab = webAppTab
-                        if (currentWebAppTab == null) {
-                            BrowserContentLoadingIndicator()
-                        } else {
-                            val activeTab = currentWebAppTab.browserTab
-                            val startUrl = currentWebAppTab.startUrl
-                            val webAppPinnedHost = runCatching { URI(startUrl).host }.getOrNull()
-                            val taskTitle = activeTab.title
-                            val taskFavicon = activeTab.faviconBitmap
-                            LaunchedEffect(taskTitle, taskFavicon) {
-                                updateTaskDescription(taskTitle, taskFavicon)
-                            }
-                            val currentUrl = activeTab.currentUrl
-                            LaunchedEffect(currentUrl) {
-                                fetchHighQualityFavicon(activeTab, currentUrl)
-                            }
-                            GeckoBrowserTab(
-                                modifier = Modifier.fillMaxSize(),
-                                browserTab = activeTab,
-                                homepageUrl = startUrl,
-                                searchTemplate = browserSettings.resolvedSearchTemplate(),
-                                translationProvider = browserSettings.translationProvider,
-                                geminiNanoModelKey = browserSettings.geminiNanoModelKey,
-                                geminiNanoSemanticSearchModelKey = browserSettings.geminiNanoSemanticSearchModelKey,
-                                semanticSearchProvider = browserSettings.semanticSearchProvider,
-                                googleAiStudioApiKey = browserSettings.googleAiStudioApiKey,
-                                themeColorExtension = themeColorExtension,
-                                mediaWebExtension = mediaWebExtension,
-                                browserSessionLifecycleController = browserSessionLifecycleController,
-                                tabCount = 1,
-                                onInstallExtensionRequest = {},
-                                onRequestDownloadNotificationPermission = { requestDownloadNotificationPermission() },
-                                onOpenSettings = {},
-                                onOpenSiteSettings = { url ->
-                                    outerNavActions.openSiteSettings(url, activeTab.tabId)
-                                },
-                                onOpenDownloads = null,
-                                onOpenTabs = {},
-                                enableTabUi = false,
-                                showInstallExtensionItem = false,
-                                customTabMode = false,
-                                webAppMode = true,
-                                webAppPinnedHost = webAppPinnedHost,
-                                webAppLaunchInfo = currentWebAppTab.launchInfo,
-                                webAppRegisteredTitle = currentWebAppTab.registeredTitle,
-                                onWebAppCrossDomainNavigation = ::openInCustomTab,
-                                onCloseCustomTab = null,
-                                onOpenInBrowser = ::openInMainBrowser,
-                                onOpenNewSessionRequest = { uri ->
-                                    openWindowOpenRequestInCustomTab(
-                                        uri = uri,
-                                        openerTabId = activeTab.tabId,
-                                        browserTabController = browserTabController,
-                                        browserSessionLifecycleController = browserSessionLifecycleController,
-                                    )
-                                },
-                                onOpenNewTabRequest = { uri, referrerUrl ->
-                                    openNewTabInMainBrowser(uri, referrerUrl)
-                                },
-                                onCloseTab = null,
-                                externalDownloadDialogListener = null,
-                                externalTabInitialUrl = null,
-                                onToolbarHorizontalDrag = {},
-                                onToolbarDragEnd = {},
-                                onHistoryRecord = uiState.callbacks::onHistoryRecord,
-                                onHistoryTitleUpdate = uiState.callbacks::onHistoryTitleUpdate,
-                                onRegisterWebApp = uiState.callbacks::onRegisterWebApp,
-                                urlBarSuggestions = uiState.urlBarSuggestions,
-                                onUrlInputChanged = uiState.callbacks::onUrlInputChanged,
-                                onReevaluateOpenerRetention = reevaluateOpenerRetention,
-                                profileSwitcher = null,
-                                onMoveTabToProfile = null,
-                            )
+                BrowserAppShell(
+                    findTabSecurityInfo = callbacks::findTabSecurityInfo,
+                ) { outerNavActions ->
+                    val webAppTab = uiState.tab
+                    if (webAppTab == null) {
+                        BrowserContentLoadingIndicator()
+                    } else {
+                        val activeTab = webAppTab.tab.browserTab
+                        val taskTitle = activeTab.title
+                        val taskFavicon = activeTab.faviconBitmap
+                        LaunchedEffect(taskTitle, taskFavicon) {
+                            updateTaskDescription(taskTitle, taskFavicon)
                         }
+                        val settings = uiState.settings
+                        GeckoBrowserTab(
+                            modifier = Modifier.fillMaxSize(),
+                            uiState = webAppTab.tab,
+                            homepageUrl = webAppTab.startUrl,
+                            searchTemplate = settings.searchTemplate,
+                            translationProvider = settings.translationProvider,
+                            geminiNanoModelKey = settings.geminiNanoModelKey,
+                            geminiNanoSemanticSearchModelKey = settings.geminiNanoSemanticSearchModelKey,
+                            semanticSearchProvider = settings.semanticSearchProvider,
+                            googleAiStudioApiKey = settings.googleAiStudioApiKey,
+                            tabCount = 1,
+                            onInstallExtensionRequest = {},
+                            onRequestDownloadNotificationPermission = { requestDownloadNotificationPermission() },
+                            onOpenSettings = {},
+                            onOpenSiteSettings = { url ->
+                                outerNavActions.openSiteSettings(url, activeTab.tabId)
+                            },
+                            onOpenDownloads = null,
+                            onOpenTabs = {},
+                            enableTabUi = false,
+                            showInstallExtensionItem = false,
+                            customTabMode = false,
+                            webAppMode = true,
+                            webAppPinnedHost = webAppTab.pinnedHost,
+                            webAppLaunchInfo = webAppTab.launchInfo,
+                            webAppRegisteredTitle = webAppTab.registeredTitle,
+                            onWebAppCrossDomainNavigation = ::openInCustomTab,
+                            onCloseCustomTab = null,
+                            onOpenInBrowser = ::openInMainBrowser,
+                            onOpenNewSessionRequest = { uri ->
+                                callbacks.onOpenPopup(uri, activeTab.tabId)
+                            },
+                            onOpenNewTabRequest = { uri, referrerUrl ->
+                                openNewTabInMainBrowser(uri, referrerUrl)
+                            },
+                            onCloseTab = null,
+                            externalDownloadDialogListener = null,
+                            externalTabInitialUrl = null,
+                            onToolbarHorizontalDrag = {},
+                            onToolbarDragEnd = {},
+                            onHistoryRecord = screenUiState.callbacks::onHistoryRecord,
+                            onHistoryTitleUpdate = screenUiState.callbacks::onHistoryTitleUpdate,
+                            onRegisterWebApp = screenUiState.callbacks::onRegisterWebApp,
+                            urlBarSuggestions = screenUiState.urlBarSuggestions,
+                            onUrlInputChanged = screenUiState.callbacks::onUrlInputChanged,
+                            onReevaluateOpenerRetention = {
+                                WindowOpenSessionPolicy.postAfterFrame {
+                                    callbacks.onRetainOpenersOfLivePopups()
+                                }
+                            },
+                            profileSwitcher = null,
+                            onMoveTabToProfile = null,
+                        )
                     }
                 }
             }
@@ -254,32 +218,6 @@ class WebAppActivity : ComponentActivity() {
         val label = title.takeIf { it.isNotBlank() }
         val description = ActivityManager.TaskDescription(label, favicon)
         setTaskDescription(description)
-    }
-
-    /**
-     * HomeScreenIconFetcher を用いてページの高品質アイコンを取得し、BrowserTab に保存する。
-     * GeckoView が提供する 16x16 favicon や、<origin>/favicon.ico が 404 を返すサイトでも
-     * apple-touch-icon や Web App Manifest 由来の大きなアイコンを取得できる。
-     *
-     * ただしセッションが既に favicon を持っている場合は上書きしない。
-     * HomeScreenIconFetcher は Gecko セッション外の HttpURLConnection で取得するため、
-     * 認証ページが未認証リクエストをログイン/ランディングページへリダイレクトすると
-     * 無関係なアイコンを掴む恐れがある。あくまで favicon が無い場合のフォールバックに留める。
-     */
-    private suspend fun fetchHighQualityFavicon(browserTab: BrowserTab, pageUrl: String) {
-        if (pageUrl.isBlank()) return
-        if (browserTab.faviconBitmap != null) return
-        val fetched = try {
-            HomeScreenIconFetcher.fetchIcon(pageUrl = pageUrl, webAppManifestJson = null)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        } ?: return
-        // fetch 中にセッション側が favicon を設定した場合も上書きしない
-        if (browserTab.currentUrl == pageUrl && browserTab.faviconBitmap == null) {
-            browserTab.faviconBitmap = fetched
-        }
     }
 
     /**

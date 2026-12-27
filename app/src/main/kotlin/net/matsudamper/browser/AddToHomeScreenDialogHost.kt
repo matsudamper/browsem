@@ -1,5 +1,6 @@
 package net.matsudamper.browser
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -11,7 +12,12 @@ import net.matsudamper.browser.data.WebAppId
 @Composable
 internal fun AddToHomeScreenDialogHost(
     controller: AddToHomeScreenDialogController,
-    webAppShortcutManager: WebAppShortcutManager,
+    onPinWebAppToHome: suspend (
+        target: AddToHomeScreenTarget,
+        label: String,
+        favicon: Bitmap?,
+        onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
+    ) -> Boolean,
     pinWebAppScope: CoroutineScope,
     onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
 ) {
@@ -27,13 +33,7 @@ internal fun AddToHomeScreenDialogHost(
         showShortcutOption = showShortcutOption,
         onAddWebApp = { title ->
             pinWebAppScope.launch {
-                val isPinned = pinWebAppToHome(
-                    webAppShortcutManager = webAppShortcutManager,
-                    target = target,
-                    label = title,
-                    favicon = dialogState.favicon,
-                    onRegisterWebApp = onRegisterWebApp,
-                )
+                val isPinned = onPinWebAppToHome(target, title, dialogState.favicon, onRegisterWebApp)
                 if (!isPinned) {
                     Toast.makeText(context, "ランチャーがショートカット追加に対応していません", Toast.LENGTH_SHORT).show()
                 }

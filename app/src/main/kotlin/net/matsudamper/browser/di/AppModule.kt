@@ -4,27 +4,33 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import net.matsudamper.browser.BackgroundSessionSuspender
-import net.matsudamper.browser.BrowserTabController
+import net.matsudamper.browser.BrowserTabPageServices
 import net.matsudamper.browser.BrowserViewModel
+import net.matsudamper.browser.CustomTabBrowserViewModel
+import net.matsudamper.browser.CustomTabLaunchRequest
 import net.matsudamper.browser.CustomTabProfileDeletionNotifier
 import net.matsudamper.browser.CustomTabsWarmupStore
 import net.matsudamper.browser.DownloadWorker
 import net.matsudamper.browser.ExtensionRuntimeCoordinator
 import net.matsudamper.browser.GeckoDownloadManager
 import net.matsudamper.browser.GeckoRuntimeInitializer
+import net.matsudamper.browser.MainBrowserSessionHolder
+import net.matsudamper.browser.MainStartupViewModel
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
+import net.matsudamper.browser.WebAuthnCompatStartup
 import net.matsudamper.browser.WebExtensionActionController
 import net.matsudamper.browser.data.BackupRepository
-import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.ProfileRepositoryImpl
 import net.matsudamper.browser.data.SettingsRepository
@@ -60,7 +66,7 @@ import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
 import net.matsudamper.browser.screen.addresses.AddressEditScreenViewModel
 import net.matsudamper.browser.screen.addresses.AddressesScreenViewModel
 import net.matsudamper.browser.screen.backup.BackupProgressViewModel
-import net.matsudamper.browser.screen.browser.CustomTabScreenViewModel
+import net.matsudamper.browser.screen.browser.BrowserScreenViewModel
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
 import net.matsudamper.browser.screen.crashlog.CrashLogDetailScreenViewModel
 import net.matsudamper.browser.screen.crashlog.CrashLogsScreenViewModel
@@ -102,6 +108,9 @@ class BrowserKoinApplication
 @ComponentScan
 @Configuration
 class BrowserAppModule
+
+@Single
+internal fun mainBrowserSessionHolder(): MainBrowserSessionHolder = MainBrowserSessionHolder()
 
 @Single
 internal fun backupRepository(context: Context): BackupRepository = BackupRepository(context)
@@ -344,11 +353,82 @@ internal fun geckoDownloadManager(
     downloadRepository: DownloadRepository,
 ): GeckoDownloadManager = GeckoDownloadManager(context, downloadRepository)
 
+@Factory
+internal fun webAuthnCompatStartup(
+    webAuthnCompatWebExtension: WebAuthnCompatWebExtension,
+    runtime: GeckoRuntime,
+): WebAuthnCompatStartup {
+    return WebAuthnCompatStartup(
+        webAuthnCompatWebExtension = webAuthnCompatWebExtension,
+        runtime = runtime,
+    )
+}
+
+@Single
+internal fun browserTabPageServices(
+    geckoDownloadManager: GeckoDownloadManager,
+    siteSettingsRepository: SiteSettingsRepository,
+    settingsRepository: SettingsRepository,
+    crashLogRepository: CrashLogRepository,
+    webAppShortcutManager: WebAppShortcutManager,
+    addressRepository: AddressRepository,
+    formInputRepository: FormInputRepository,
+    addressAutofillCoordinator: AddressAutofillCoordinator,
+    formInputAutofillCoordinator: FormInputAutofillCoordinator,
+    webExtensionActionController: WebExtensionActionController,
+    networkLogStore: NetworkLogStore,
+    themeColorWebExtension: ThemeColorWebExtension,
+    mediaWebExtension: MediaWebExtension,
+    mockLocationWebExtension: MockLocationWebExtension,
+    viewportScaleWebExtension: ViewportScaleWebExtension,
+    findInPageWebExtension: FindInPageWebExtension,
+    twitterShareWebExtension: TwitterShareWebExtension,
+    webShareFilesWebExtension: WebShareFilesWebExtension,
+    devToolsWebExtension: DevToolsWebExtension,
+    networkLogWebExtension: NetworkLogWebExtension,
+    pageTranslationWebExtension: PageTranslationWebExtension,
+): BrowserTabPageServices {
+    return BrowserTabPageServices(
+        geckoDownloadManager = geckoDownloadManager,
+        siteSettingsRepository = siteSettingsRepository,
+        settingsRepository = settingsRepository,
+        crashLogRepository = crashLogRepository,
+        webAppShortcutManager = webAppShortcutManager,
+        addressRepository = addressRepository,
+        formInputRepository = formInputRepository,
+        addressAutofillCoordinator = addressAutofillCoordinator,
+        formInputAutofillCoordinator = formInputAutofillCoordinator,
+        webExtensionActionController = webExtensionActionController,
+        networkLogStore = networkLogStore,
+        themeColorWebExtension = themeColorWebExtension,
+        mediaWebExtension = mediaWebExtension,
+        mockLocationWebExtension = mockLocationWebExtension,
+        viewportScaleWebExtension = viewportScaleWebExtension,
+        findInPageWebExtension = findInPageWebExtension,
+        twitterShareWebExtension = twitterShareWebExtension,
+        webShareFilesWebExtension = webShareFilesWebExtension,
+        devToolsWebExtension = devToolsWebExtension,
+        networkLogWebExtension = networkLogWebExtension,
+        pageTranslationWebExtension = pageTranslationWebExtension,
+    )
+}
+
+@KoinViewModel
+internal fun mainStartupViewModel(
+    geckoRuntimeInitializer: GeckoRuntimeInitializer,
+    webAuthnCompatWebExtension: WebAuthnCompatWebExtension,
+): MainStartupViewModel {
+    return MainStartupViewModel(
+        geckoRuntimeInitializer = geckoRuntimeInitializer,
+        webAuthnCompatWebExtension = webAuthnCompatWebExtension,
+    )
+}
+
 @KoinViewModel
 internal fun browserViewModel(
     runtime: GeckoRuntime,
-    themeColorExtension: ThemeColorWebExtension,
     mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
     settingsRepository: SettingsRepository,
     tabRepository: TabRepository,
     tabGroupRepository: TabGroupRepository,
@@ -360,11 +440,14 @@ internal fun browserViewModel(
     applicationCoroutineScope: CoroutineScope,
     backgroundSessionSuspender: BackgroundSessionSuspender,
     customTabProfileDeletionNotifier: CustomTabProfileDeletionNotifier,
+    mainBrowserSessionHolder: MainBrowserSessionHolder,
+    extensionRuntimeCoordinator: ExtensionRuntimeCoordinator,
+    webExtensionActionController: WebExtensionActionController,
 ): BrowserViewModel {
     return BrowserViewModel(
         runtime = runtime,
-        themeColorExtension = themeColorExtension,
         mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
         settingsRepository = settingsRepository,
         tabRepository = tabRepository,
         tabGroupRepository = tabGroupRepository,
@@ -376,6 +459,9 @@ internal fun browserViewModel(
         applicationScope = applicationCoroutineScope,
         backgroundSessionSuspender = backgroundSessionSuspender,
         customTabProfileDeletionNotifier = customTabProfileDeletionNotifier,
+        mainBrowserSessionHolder = mainBrowserSessionHolder,
+        extensionRuntimeCoordinator = extensionRuntimeCoordinator,
+        webExtensionActionController = webExtensionActionController,
     )
 }
 
@@ -535,17 +621,26 @@ internal fun downloadManagementScreenViewModel(application: Application): Downlo
 internal fun backupProgressViewModel(
     @InjectedParam isImport: Boolean,
     backupRepository: BackupRepository,
-): BackupProgressViewModel = BackupProgressViewModel(isImport, backupRepository)
+    mainBrowserSessionHolder: MainBrowserSessionHolder,
+    context: Context,
+): BackupProgressViewModel = BackupProgressViewModel(
+    isImport = isImport,
+    backupRepository = backupRepository,
+    mainBrowserSession = mainBrowserSessionHolder.find(),
+    cancelDownloads = {
+        WorkManager.getInstance(context).cancelAllWorkByTag(DownloadWorker.TAG_DOWNLOAD)
+    },
+)
 
 @KoinViewModel
 internal fun tabsScreenViewModel(
-    @InjectedParam tabStore: BrowserTabController,
+    mainBrowserSessionHolder: MainBrowserSessionHolder,
     tabGroupRepository: TabGroupRepository,
     profileRepository: ProfileRepository,
     mediaWebExtension: MediaWebExtension,
 ): TabsScreenViewModel {
     return TabsScreenViewModel(
-        tabStore = tabStore,
+        tabStore = mainBrowserSessionHolder.require().tabController,
         tabGroupRepository = tabGroupRepository,
         profileRepository = profileRepository,
         playingTabIds = mediaWebExtension.playingTabIds,
@@ -553,19 +648,72 @@ internal fun tabsScreenViewModel(
 }
 
 @KoinViewModel
-internal fun customTabScreenViewModel(
+internal fun browserScreenViewModel(
+    @InjectedParam screenTabId: String,
+    mainBrowserSessionHolder: MainBrowserSessionHolder,
     historyRepository: HistoryRepository,
     settingsRepository: SettingsRepository,
     webSuggestionRepository: WebSuggestionRepository,
     webAppRepository: WebAppRepository,
-    @InjectedParam displayedProfileId: Flow<ProfileId>,
-): CustomTabScreenViewModel {
-    return CustomTabScreenViewModel(
+    tabGroupRepository: TabGroupRepository,
+    profileRepository: ProfileRepository,
+): BrowserScreenViewModel {
+    val mainBrowserSession = mainBrowserSessionHolder.require()
+    val tabController = mainBrowserSession.tabController
+    return BrowserScreenViewModel(
         historyRepository = historyRepository,
         settingsRepository = settingsRepository,
         webSuggestionRepository = webSuggestionRepository,
         webAppRepository = webAppRepository,
-        displayedProfileId = displayedProfileId,
+        tabGroupRepository = tabGroupRepository,
+        profileRepository = profileRepository,
+        browserTabsFlow = tabController.tabStoreState
+            .map { tabController.tabs.toList() }
+            .distinctUntilChanged(),
+        screenTabId = screenTabId,
+        externalTabIdsFlow = mainBrowserSession.externalTabIds,
+        externalTabInitialUrlsFlow = mainBrowserSession.externalTabInitialUrls,
+    )
+}
+
+@KoinViewModel
+internal fun customTabBrowserViewModel(
+    @InjectedParam launchRequest: CustomTabLaunchRequest,
+    tabRepository: TabRepository,
+    runtime: GeckoRuntime,
+    settingsRepository: SettingsRepository,
+    historyRepository: HistoryRepository,
+    webSuggestionRepository: WebSuggestionRepository,
+    webAppRepository: WebAppRepository,
+    customTabsWarmupStore: CustomTabsWarmupStore,
+    mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
+    webAuthnCompatStartup: WebAuthnCompatStartup,
+    pageTranslationWebExtension: PageTranslationWebExtension,
+    translatorApiWebExtension: TranslatorApiWebExtension,
+    applicationCoroutineScope: CoroutineScope,
+    backgroundSessionSuspender: BackgroundSessionSuspender,
+    profileRepository: ProfileRepository,
+    customTabProfileDeletionNotifier: CustomTabProfileDeletionNotifier,
+): CustomTabBrowserViewModel {
+    return CustomTabBrowserViewModel(
+        tabRepository = tabRepository,
+        runtime = runtime,
+        launchRequest = launchRequest,
+        settingsRepository = settingsRepository,
+        historyRepository = historyRepository,
+        webSuggestionRepository = webSuggestionRepository,
+        webAppRepository = webAppRepository,
+        customTabsWarmupStore = customTabsWarmupStore,
+        mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
+        webAuthnCompatStartup = webAuthnCompatStartup,
+        pageTranslationWebExtension = pageTranslationWebExtension,
+        translatorApiWebExtension = translatorApiWebExtension,
+        applicationScope = applicationCoroutineScope,
+        backgroundSessionSuspender = backgroundSessionSuspender,
+        profileRepository = profileRepository,
+        profileDeletionNotifier = customTabProfileDeletionNotifier,
     )
 }
 
@@ -579,6 +727,8 @@ internal fun webAppBrowserViewModel(
     webAppShortcutManager: WebAppShortcutManager,
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
+    pageServices: BrowserTabPageServices,
+    webAuthnCompatStartup: WebAuthnCompatStartup,
     pageTranslationWebExtension: PageTranslationWebExtension,
     translatorApiWebExtension: TranslatorApiWebExtension,
     applicationCoroutineScope: CoroutineScope,
@@ -593,6 +743,8 @@ internal fun webAppBrowserViewModel(
         webAppShortcutManager = webAppShortcutManager,
         runtime = runtime,
         mediaWebExtension = mediaWebExtension,
+        pageServices = pageServices,
+        webAuthnCompatStartup = webAuthnCompatStartup,
         pageTranslationWebExtension = pageTranslationWebExtension,
         translatorApiWebExtension = translatorApiWebExtension,
         applicationScope = applicationCoroutineScope,
