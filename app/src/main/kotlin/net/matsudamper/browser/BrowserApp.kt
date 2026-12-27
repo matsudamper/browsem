@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,6 +164,10 @@ internal fun BrowserAppShell(
 ) {
     val outerBackStack = rememberNavBackStack(AppDestination.Root)
     val outerNavActions = remember(outerBackStack) { OuterNavActions(outerBackStack) }
+
+    // NavDisplay はバックスタックが変わるまで NavEntry を使い回すため、
+    // エントリ内で rootContent を直接キャプチャすると作成時点のラムダのまま更新されない
+    val currentRootContent by rememberUpdatedState(rootContent)
     val pendingDownloadsOpenRequest = PendingDownloadsOpenRequest(
         isRequested = rememberSaveable { mutableStateOf(false) },
         highlightWorkerId = rememberSaveable { mutableStateOf<String?>(null) },
@@ -206,7 +211,7 @@ internal fun BrowserAppShell(
         entryProvider = { key: NavKey ->
             when (key) {
                 AppDestination.Root -> navEntry(key) {
-                    rootContent(outerNavActions)
+                    currentRootContent(outerNavActions)
                 }
 
                 AppDestination.Settings -> navEntry(key) {
@@ -363,8 +368,11 @@ private fun MainBrowserContent(
     outerNavActions: OuterNavActions,
     selectTabRequester: SelectTabRequester,
 ) {
-    val profileSwitcher = uiState.profileSwitcher
     val callbacks = uiState.callbacks
+
+    // NavDisplay はバックスタックが変わるまで NavEntry を使い回すため、
+    // エントリ内で uiState を直接キャプチャすると作成時点の値のまま更新されない
+    val currentUiState by rememberUpdatedState(uiState)
 
     val innerBackStack = rememberNavBackStack(BrowserNavDestination.Setup)
     val navController = remember(innerBackStack) { NavController(backStack = innerBackStack) }
@@ -508,13 +516,13 @@ private fun MainBrowserContent(
                                 }
 
                                 override fun onExternalDownloadDialogResolved(tabId: String) {
-                                    uiState.callbacks.onExternalDownloadDialogResolved(tabId)
+                                    currentUiState.callbacks.onExternalDownloadDialogResolved(tabId)
                                 }
                             })
                         }
                     }
-                    val selectedTab = uiState.tabs[key.tabId]
-                    LaunchedEffect(key.tabId, uiState.homepageUrl, selectedTab) {
+                    val selectedTab = currentUiState.tabs[key.tabId]
+                    LaunchedEffect(key.tabId, currentUiState.homepageUrl, selectedTab) {
                         if (selectedTab == null) {
                             // フォアグラウンド遷移直後にタブが見つからないケースのフレーキー解析用ログ。
                             // 該当時間帯に UrlBar が semantics tree から消えるテスト失敗との突き合わせに使う。
@@ -565,13 +573,13 @@ private fun MainBrowserContent(
                                 GeckoBrowserTab(
                                     modifier = modifier,
                                     uiState = selectedTab,
-                                    homepageUrl = uiState.homepageUrl,
-                                    searchTemplate = uiState.searchTemplate,
-                                    translationProvider = uiState.translationProvider,
-                                    geminiNanoModelKey = uiState.geminiNanoModelKey,
-                                    geminiNanoSemanticSearchModelKey = uiState.geminiNanoSemanticSearchModelKey,
-                                    semanticSearchProvider = uiState.semanticSearchProvider,
-                                    googleAiStudioApiKey = uiState.googleAiStudioApiKey,
+                                    homepageUrl = currentUiState.homepageUrl,
+                                    searchTemplate = currentUiState.searchTemplate,
+                                    translationProvider = currentUiState.translationProvider,
+                                    geminiNanoModelKey = currentUiState.geminiNanoModelKey,
+                                    geminiNanoSemanticSearchModelKey = currentUiState.geminiNanoSemanticSearchModelKey,
+                                    semanticSearchProvider = currentUiState.semanticSearchProvider,
+                                    googleAiStudioApiKey = currentUiState.googleAiStudioApiKey,
                                     tabCount = tabCount,
                                     onInstallExtensionRequest = callbacks::onInstallExtensionFromPage,
                                     onRequestDownloadNotificationPermission = onRequestDownloadNotificationPermission,
@@ -596,12 +604,12 @@ private fun MainBrowserContent(
                                         tabsTransitionState.open(openingPage)
                                         innerBackStack.add(BrowserNavDestination.Tabs)
                                     },
-                                    profileSwitcher = profileSwitcher,
+                                    profileSwitcher = currentUiState.profileSwitcher,
                                     onMoveTabToProfile = { tabId, url, profileId ->
-                                        uiState.callbacks.onMoveTabToProfile(tabId, url, profileId)
+                                        currentUiState.callbacks.onMoveTabToProfile(tabId, url, profileId)
                                     },
                                     onOpenNewSessionRequest = { uri ->
-                                        val newTab = uiState.callbacks.onCreateTabForNewSession(
+                                        val newTab = currentUiState.callbacks.onCreateTabForNewSession(
                                             url = uri,
                                             openerTabId = key.tabId,
                                         )
@@ -613,7 +621,7 @@ private fun MainBrowserContent(
                                     },
                                     onOpenNewTabRequest = { uri, referrerUrl ->
                                         scope.launch {
-                                            val newTabId = uiState.callbacks.onOpenTabFromOpener(
+                                            val newTabId = currentUiState.callbacks.onOpenTabFromOpener(
                                                 url = uri,
                                                 referrerUrl = referrerUrl,
                                                 openerTabId = key.tabId,
@@ -683,7 +691,7 @@ private fun MainBrowserContent(
                                     // 表示中のタブを閉じた場合だけ代替タブを作る
                                     if (nextSelectedTabId == null && wasCurrentBrowserTab) {
                                         scope.launch {
-                                            val newTabId = uiState.callbacks.onCreateHomepageTab(
+                                            val newTabId = currentUiState.callbacks.onCreateHomepageTab(
                                                 insertAfterSelectedTab = true,
                                                 profileId = null,
                                                 groupId = null,
@@ -706,7 +714,7 @@ private fun MainBrowserContent(
 
                                 override fun openNewTab(currentGroupId: TabGroupId?, profileId: ProfileId) {
                                     scope.launch {
-                                        val newTabId = uiState.callbacks.onCreateHomepageTab(
+                                        val newTabId = currentUiState.callbacks.onCreateHomepageTab(
                                             insertAfterSelectedTab = false,
                                             profileId = profileId,
                                             groupId = currentGroupId,
@@ -719,7 +727,7 @@ private fun MainBrowserContent(
                     }
                     TabsScreen(
                         uiState = tabsUiState,
-                        profileSwitcher = uiState.tabsProfileSwitcher,
+                        profileSwitcher = currentUiState.tabsProfileSwitcher,
                         transitionState = tabsTransitionState,
                         closingToTabId = (innerBackStack.lastOrNull() as? BrowserNavDestination.Browser)?.tabId,
                         modifier = Modifier.fillMaxSize(),
