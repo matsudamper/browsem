@@ -85,6 +85,7 @@ internal object TabsLayoutDefaults {
     val gridSpacing: Dp = 12.dp
     val floatingMenuPadding: Dp = 4.dp
     val previewCornerRadius: Dp = 8.dp
+    val previewAlignment: Alignment = Alignment.TopCenter
     const val cardAspectRatio: Float = 1f
 
     fun calculateColumns(availableWidth: Dp): Int {
@@ -142,17 +143,25 @@ fun TabsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val currentCallbacks by rememberUpdatedState(uiState.callbacks)
     val openingPage = transitionState.openingPage
+    val backGesture = transitionState.backGesture
     val pageTransition = remember { TabsPageTransitionAnimation(playsOpening = openingPage != null) }
     val selectedTabId = (uiState.loadingState as? TabsScreenUiState.LoadingState.Loaded)?.selectedTabId
-    val currentTransitionTabId by rememberUpdatedState(closingToTabId ?: selectedTabId)
+    val currentTransitionTabId by rememberUpdatedState(closingToTabId ?: backGesture?.tabId ?: selectedTabId)
     val transitionCardBoundsInWindow = remember(transitionState) {
         { currentTransitionTabId?.let(transitionState::cardPreviewBoundsInWindow) }
     }
 
-    LaunchedEffect(transitionState, openingPage, closingToTabId) {
+    LaunchedEffect(transitionState, openingPage, closingToTabId, backGesture) {
         when {
             closingToTabId != null -> {
                 pageTransition.playClosing(transitionState.expandingPage(closingToTabId))
+            }
+
+            backGesture != null -> {
+                val expandingPage = transitionState.expandingPage(backGesture.tabId)
+                if (expandingPage != null) {
+                    pageTransition.followBackGesture(expandingPage) { backGesture.progress }
+                }
             }
 
             openingPage != null -> {
@@ -160,7 +169,7 @@ fun TabsScreen(
                 transitionState.consumeOpeningPage()
             }
 
-            else -> pageTransition.showWithoutAnimation()
+            else -> pageTransition.settleToTabs()
         }
     }
     DisposableEffect(transitionState) {
