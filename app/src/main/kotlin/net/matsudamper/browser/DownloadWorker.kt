@@ -55,7 +55,7 @@ internal class DownloadWorker(
 
     private val engine = DownloadEngine()
 
-    private val mediaStoreFiles = DownloadMediaStoreFiles(context.contentResolver)
+    private val mediaStoreFiles get() = DownloadMediaStoreFiles(context.contentResolver)
 
     /** 通知タップ時に対象アイテムをハイライトするための安定したworkerID */
     private var stableWorkerId: String = ""
