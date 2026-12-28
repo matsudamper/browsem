@@ -51,13 +51,22 @@
 
   function findLoginFields(focused) {
     const inputs = collectInputs(document, []).filter(isFillable);
+    const textFields = inputs.filter(isTextField);
     const passwords = inputs.filter(isPasswordField);
+
+    const focusedUsername = textFields.find(function (el) {
+      return el === focused && (hasUsernameAutocomplete(el) || looksLikeUsername(el));
+    });
+    // ID だけを先に入力するフォームを選んでいるときに、別のフォームのパスワード欄へ入力しない
+    if (focusedUsername && !passwords.some(function (el) { return el.form === focusedUsername.form; })) {
+      return { username: focusedUsername, password: null };
+    }
+
     const password = passwords.find(function (el) { return el === focused; }) ||
       passwords.find(function (el) { return focused && focused.form && el.form === focused.form; }) ||
       passwords[0] ||
       null;
 
-    const textFields = inputs.filter(isTextField);
     if (password) {
       const candidates = textFields.filter(function (el) { return el.form === password.form; });
       const precedingFields = candidates.filter(function (el) {
