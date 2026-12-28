@@ -144,7 +144,13 @@ class MediaPlaybackService : MediaSessionService() {
             MediaTraceLog.d("SVC startForeground failed error=${e.javaClass.simpleName}")
         }
 
-        return super.onStartCommand(intent, flags, startId)
+        val result = super.onStartCommand(intent, flags, startId)
+        if (MediaPlaybackServiceController.onForegroundStarted()) {
+            Log.d(TAG, "onStartCommand: stop requested while starting")
+            MediaTraceLog.d("SVC stopSelf pendingStop startId=$startId")
+            stopSelf()
+        }
+        return result
     }
 
     override fun onDestroy() {

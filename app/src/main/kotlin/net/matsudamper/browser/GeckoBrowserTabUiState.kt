@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SitePermissionState
@@ -19,6 +20,7 @@ import net.matsudamper.browser.data.download.DownloadRecord
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillDelegate
+import net.matsudamper.browser.feature.bitwardenrequest.BitwardenRequestWebExtension
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
 import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.feature.forminputautofill.FormInputAutofillCoordinator
@@ -215,6 +217,9 @@ internal data class GeckoBrowserTabUiState(
 
         fun onExtensionActionPopupChanged(popup: WebExtensionActionController.PopupRequest?)
 
+        /** @param requestId ログイン情報を受け取る画面へ渡す、要求の識別子 */
+        fun onBitwardenCredentialRequested(requestId: String)
+
         fun onDevToolsFocusedInputChanged(focusedInput: DevToolsWebExtension.FocusedInputInfo?)
 
         fun onBackgroundPlaybackStopped()
@@ -244,6 +249,8 @@ internal class BrowserTabPageServices(
     val devToolsWebExtension: DevToolsWebExtension,
     val networkLogWebExtension: NetworkLogWebExtension,
     val pageTranslationWebExtension: PageTranslationWebExtension,
+    val bitwardenRequestWebExtension: BitwardenRequestWebExtension,
+    val bitwardenRequestStore: BitwardenRequestStore,
 )
 
 /**
@@ -334,6 +341,9 @@ private class PageCallbacksImpl(
         services.findInPageWebExtension.registerSession(session, listener::onRegexFindResult)
         services.twitterShareWebExtension.registerSession(session, listener::onTwitterShareRequested)
         services.webShareFilesWebExtension.registerSession(session, listener::onWebShareFilesRequested)
+        services.bitwardenRequestWebExtension.registerSession(session) { request ->
+            listener.onBitwardenCredentialRequested(services.bitwardenRequestStore.put(request))
+        }
         // これを設定しないと拡張機能がタブごとに出すアイコン・ポップアップを受け取れない
         services.webExtensionActionController.registerSession(session, listener::onExtensionActionPopupChanged)
         services.devToolsWebExtension.registerSession(session, listener::onDevToolsFocusedInputChanged)
@@ -355,6 +365,7 @@ private class PageCallbacksImpl(
         services.findInPageWebExtension.unregisterSession(session)
         services.twitterShareWebExtension.unregisterSession(session)
         services.webShareFilesWebExtension.unregisterSession(session)
+        services.bitwardenRequestWebExtension.unregisterSession(session)
         services.webExtensionActionController.unregisterSession(session)
         services.devToolsWebExtension.unregisterSession(session)
         services.networkLogWebExtension.unregisterSession(session)

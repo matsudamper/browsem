@@ -120,10 +120,10 @@ internal class MainBrowserExtensionRuntime(
      * 多くの処理がフェイルする（結果として webRequest blocking もスキップされる）。
      */
     private fun setupDelegatesForExtension(extension: WebExtension) {
+        webExtensionActionController.attachExtension(extension)
         // ビルトイン拡張機能 (ThemeColor/Media/FindInPage/MockLocation) は session-level の
         // MessageDelegate で完結する設計のため runtime-level delegate は不要。
         if (extension.isBuiltIn) return
-        webExtensionActionController.attachExtension(extension)
         extension.setTabDelegate(
             object : WebExtension.TabDelegate {
                 override fun onNewTab(

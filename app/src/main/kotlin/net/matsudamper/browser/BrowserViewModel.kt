@@ -524,8 +524,8 @@ internal class BrowserViewModel(
      *
      * ユーザーが「デフォルト」指定したタブグループ (isDefault=true) があれば、
      * createAndAppendTabWithSession より先に DB へグループ割当を書き込む。
-     * これをしないと TabsScreenViewModel のウォッチャーが先に発火して
-     * アクティブグループ (最初のグループになりがち) へ自動割当されてしまう。
+     * 保存時にも同じグループが選ばれるが非同期のため、先に書いておかないと
+     * タブを表示した直後の一瞬だけ所属が見えずタブ件数が空になる。
      * 外部 Intent からのタブ作成 (BrowserApp.kt) と同じ手順。
      */
     private suspend fun createExtensionRequestedTab(

@@ -1,8 +1,5 @@
 package net.matsudamper.browser.media
 
-import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,13 +12,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import net.matsudamper.browser.AutoplayPermissionDialogTestTags
 import net.matsudamper.browser.GeckoBrowserTabTestTags
 import net.matsudamper.browser.LocalHttpServer
 import net.matsudamper.browser.MainActivity
-import net.matsudamper.browser.feature.media.MediaPlaybackService
 import net.matsudamper.browser.feature.media.MediaPlaybackState
 import net.matsudamper.browser.feature.media.MediaSessionBridge
 import net.matsudamper.browser.openUrlFromUrlBar
@@ -60,13 +54,6 @@ class MediaPrimarySelectionTest {
     fun tearDown() {
         localHttpServer?.close()
         localHttpServer = null
-        val latch = CountDownLatch(1)
-        Handler(Looper.getMainLooper()).post {
-            runCatching { MediaSessionBridge.deactivate() }
-            runCatching { composeRule.activity.stopService(Intent(composeRule.activity, MediaPlaybackService::class.java)) }
-            latch.countDown()
-        }
-        assertTrue("tearDown がタイムアウトしました", latch.await(5, TimeUnit.SECONDS))
     }
 
     /**

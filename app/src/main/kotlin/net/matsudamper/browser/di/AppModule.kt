@@ -30,6 +30,9 @@ import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.WebAuthnCompatStartup
 import net.matsudamper.browser.WebExtensionActionController
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestScreenParams
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestViewModel
 import net.matsudamper.browser.data.BackupRepository
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.ProfileRepositoryImpl
@@ -49,6 +52,7 @@ import net.matsudamper.browser.data.websuggestion.HttpWebSuggestionRepository
 import net.matsudamper.browser.data.websuggestion.WebSuggestionRepository
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillWebExtension
+import net.matsudamper.browser.feature.bitwardenrequest.BitwardenRequestWebExtension
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
 import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.feature.forminputautofill.FormInputAutofillCoordinator
@@ -329,10 +333,21 @@ internal fun translatorApiWebExtension(
     ).also { it.install(runtime) }
 }
 
+@Single
+internal fun bitwardenRequestWebExtension(runtime: GeckoRuntime): BitwardenRequestWebExtension {
+    return BitwardenRequestWebExtension().also { it.install(runtime) }
+}
+
+@Single
+internal fun bitwardenRequestStore(): BitwardenRequestStore = BitwardenRequestStore()
+
 // 拡張機能のツールバーアクションはランタイム単位で受け取るため single
 @Single
 internal fun webExtensionActionController(runtime: GeckoRuntime): WebExtensionActionController {
-    return WebExtensionActionController(runtime)
+    return WebExtensionActionController(
+        runtime = runtime,
+        builtInActionExtensionIds = setOf(BitwardenRequestWebExtension.EXTENSION_ID),
+    )
 }
 
 @Single
@@ -387,6 +402,8 @@ internal fun browserTabPageServices(
     devToolsWebExtension: DevToolsWebExtension,
     networkLogWebExtension: NetworkLogWebExtension,
     pageTranslationWebExtension: PageTranslationWebExtension,
+    bitwardenRequestWebExtension: BitwardenRequestWebExtension,
+    bitwardenRequestStore: BitwardenRequestStore,
 ): BrowserTabPageServices {
     return BrowserTabPageServices(
         geckoDownloadManager = geckoDownloadManager,
@@ -410,6 +427,21 @@ internal fun browserTabPageServices(
         devToolsWebExtension = devToolsWebExtension,
         networkLogWebExtension = networkLogWebExtension,
         pageTranslationWebExtension = pageTranslationWebExtension,
+        bitwardenRequestWebExtension = bitwardenRequestWebExtension,
+        bitwardenRequestStore = bitwardenRequestStore,
+    )
+}
+
+@KoinViewModel
+internal fun bitwardenRequestViewModel(
+    @InjectedParam params: BitwardenRequestScreenParams,
+    requestStore: BitwardenRequestStore,
+    settingsRepository: SettingsRepository,
+): BitwardenRequestViewModel {
+    return BitwardenRequestViewModel(
+        requestId = params.requestId,
+        requestStore = requestStore,
+        settingsRepository = settingsRepository,
     )
 }
 
