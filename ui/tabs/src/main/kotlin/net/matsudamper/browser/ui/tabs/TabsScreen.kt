@@ -781,7 +781,6 @@ private fun PreviewFloatingGroupMenu() {
     }
 }
 
-/** 一覧を開いたときに、選択中のタブがメニューや FAB に隠れない位置までスクロールされる */
 @Composable
 @Preview(name = "末尾のタブを選択中")
 private fun PreviewLastTabSelected() {
