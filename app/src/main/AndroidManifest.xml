@@ -135,6 +135,16 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
 
+        <!--
+            向きの変更などで作り直すと受け取ったログイン情報が消えるため、構成変更は自前で受ける。
+        -->
+        <activity
+            android:name=".bitwardenrequest.BitwardenRequestActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.Browser.Translucent"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <receiver
             android:name=".DownloadCancelReceiver"
             android:exported="false" />

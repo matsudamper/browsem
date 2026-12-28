@@ -2,9 +2,6 @@ package net.matsudamper.browser.media
 
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -18,13 +15,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import net.matsudamper.browser.AutoplayPermissionDialogTestTags
 import net.matsudamper.browser.GeckoBrowserTabTestTags
 import net.matsudamper.browser.LocalHttpServer
 import net.matsudamper.browser.MainActivity
-import net.matsudamper.browser.feature.media.MediaPlaybackService
 import net.matsudamper.browser.feature.media.MediaSessionBridge
 import net.matsudamper.browser.openUrlViaViewIntent
 import net.matsudamper.browser.waitForUrlBarContains
@@ -64,15 +58,6 @@ class MediaNotificationSmokeTest {
     fun tearDown() {
         localHttpServer?.close()
         localHttpServer = null
-        // GeckoViewのメディア再生中にメインスレッドが応答しない場合でもテストがブロックしないよう、
-        // CountDownLatchで最大5秒まで待機する非同期後始末にする。
-        val latch = CountDownLatch(1)
-        Handler(Looper.getMainLooper()).post {
-            runCatching { MediaSessionBridge.deactivate() }
-            runCatching { activity.stopService(Intent(activity, MediaPlaybackService::class.java)) }
-            latch.countDown()
-        }
-        latch.await(5, TimeUnit.SECONDS)
     }
 
     /**
