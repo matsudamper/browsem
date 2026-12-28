@@ -18,11 +18,10 @@ class BitwardenRequestWebExtension {
     private var extension: WebExtension? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = ConcurrentHashMap<GeckoSession, Listener>()
+    private val activeRequests = ConcurrentHashMap<GeckoSession, BitwardenCredentialRequest>()
 
-    interface Listener {
+    fun interface Listener {
         fun onCredentialRequested(request: BitwardenCredentialRequest)
-
-        fun onLoginFieldNotFound()
     }
 
     fun install(runtime: GeckoRuntime) {
@@ -46,6 +45,7 @@ class BitwardenRequestWebExtension {
 
     fun unregisterSession(session: GeckoSession) {
         listeners.remove(session)
+        activeRequests.remove(session)
         val extension = extension ?: return
         session.webExtensionController.setMessageDelegate(extension, null, NATIVE_APP_ID)
     }
@@ -61,11 +61,13 @@ class BitwardenRequestWebExtension {
                 ): GeckoResult<Any>? {
                     // iframe の URL で候補を絞ると、画面に見えているサイトと別のサイトの情報を出してしまう
                     if (!sender.isTopLevel) return null
-                    return when ((message as? JSONObject)?.optString("action")) {
+                    val json = message as? JSONObject ?: return null
+                    return when (json.optString("action")) {
                         "request" -> requestCredential(session, sender.url)
 
-                        "fieldNotFound" -> {
-                            mainHandler.post { listeners[session]?.onLoginFieldNotFound() }
+                        "fillResult" -> {
+                            val filled = json.optBoolean("filled")
+                            mainHandler.post { activeRequests.remove(session)?.notifyFillResult(filled) }
                             null
                         }
 
@@ -89,6 +91,7 @@ class BitwardenRequestWebExtension {
             if (listener == null) {
                 request.cancel()
             } else {
+                activeRequests[session] = request
                 listener.onCredentialRequested(request)
             }
         }

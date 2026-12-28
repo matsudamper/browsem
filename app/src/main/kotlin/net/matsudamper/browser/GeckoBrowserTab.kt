@@ -970,10 +970,6 @@ internal fun GeckoBrowserTab(
                     context.startActivity(BitwardenRequestActivity.createIntent(context, requestId))
                 }
 
-                override fun onBitwardenLoginFieldNotFound() {
-                    Toast.makeText(context, "ログイン情報の入力欄が見つかりませんでした", Toast.LENGTH_SHORT).show()
-                }
-
                 override fun onDevToolsFocusedInputChanged(
                     focusedInput: DevToolsWebExtension.FocusedInputInfo?,
                 ) {

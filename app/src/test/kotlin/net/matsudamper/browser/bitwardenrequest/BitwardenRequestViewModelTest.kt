@@ -1,6 +1,7 @@
 package net.matsudamper.browser.bitwardenrequest
 
 import android.os.Looper
+import java.time.Duration
 import kotlinx.coroutines.flow.flowOf
 import io.mockk.every
 import io.mockk.mockk
@@ -37,7 +38,7 @@ class BitwardenRequestViewModelTest {
     }
 
     @Test
-    fun `ページへ渡した後はログイン情報を消す`() {
+    fun `ページの結果が届くまでは画面を閉じず入力し直せない`() {
         val viewModel = createViewModel(store.put(createRequest()))
         viewModel.callbacks().onUsernameChange("user")
         viewModel.callbacks().onPasswordChange("secret")
@@ -47,24 +48,30 @@ class BitwardenRequestViewModelTest {
         val response = JSONObject(responses.single())
         assertEquals("user", response.getString("username"))
         assertEquals("secret", response.getString("password"))
-        assertEquals("", viewModel.currentUiState()?.password)
+        assertEquals(false, viewModel.currentUiState()?.fillButtonEnabled)
+        assertEquals(false, viewModel.isCloseRequested())
+    }
+
+    @Test
+    fun `ページの結果が届かなければログイン情報を残して失敗を伝える`() {
+        val viewModel = createViewModel(store.put(createRequest()))
+        viewModel.callbacks().onPasswordChange("secret")
+
+        viewModel.callbacks().onClickFill()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+
+        val uiState = viewModel.currentUiState()
+        assertEquals(true, uiState?.fillFailedMessageVisible)
+        assertEquals("secret", uiState?.password)
+        assertEquals(true, uiState?.passwordCopyButtonEnabled)
+        assertEquals(false, viewModel.isCloseRequested())
     }
 
     @Test
     fun `要求が失われていれば画面を閉じる`() {
         val viewModel = createViewModel("unknown")
-        var closed = false
-        viewModel.eventHandler.tryReceive().getOrNull()?.invoke(
-            object : BitwardenRequestViewModel.Event {
-                override fun copyToClipboard(text: String) = Unit
 
-                override fun close() {
-                    closed = true
-                }
-            },
-        )
-
-        assertEquals(true, closed)
+        assertEquals(true, viewModel.isCloseRequested())
         assertNull(viewModel.currentUiState())
     }
 
@@ -92,6 +99,20 @@ class BitwardenRequestViewModelTest {
             requestStore = store,
             settingsRepository = settingsRepository,
         )
+    }
+
+    private fun BitwardenRequestViewModel.isCloseRequested(): Boolean {
+        var closed = false
+        eventHandler.tryReceive().getOrNull()?.invoke(
+            object : BitwardenRequestViewModel.Event {
+                override fun copyToClipboard(text: String) = Unit
+
+                override fun close() {
+                    closed = true
+                }
+            },
+        )
+        return closed
     }
 
     private fun BitwardenRequestViewModel.currentUiState(): BitwardenRequestUiState? {

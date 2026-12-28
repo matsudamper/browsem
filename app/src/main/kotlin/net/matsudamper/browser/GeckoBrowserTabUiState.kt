@@ -20,7 +20,6 @@ import net.matsudamper.browser.data.download.DownloadRecord
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillDelegate
-import net.matsudamper.browser.feature.bitwardenrequest.BitwardenCredentialRequest
 import net.matsudamper.browser.feature.bitwardenrequest.BitwardenRequestWebExtension
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
 import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
@@ -214,8 +213,6 @@ internal data class GeckoBrowserTabUiState(
         /** @param requestId ログイン情報を受け取る画面へ渡す、要求の識別子 */
         fun onBitwardenCredentialRequested(requestId: String)
 
-        fun onBitwardenLoginFieldNotFound()
-
         fun onDevToolsFocusedInputChanged(focusedInput: DevToolsWebExtension.FocusedInputInfo?)
 
         fun onBackgroundPlaybackStopped()
@@ -337,18 +334,9 @@ private class PageCallbacksImpl(
         services.findInPageWebExtension.registerSession(session, listener::onRegexFindResult)
         services.twitterShareWebExtension.registerSession(session, listener::onTwitterShareRequested)
         services.webShareFilesWebExtension.registerSession(session, listener::onWebShareFilesRequested)
-        services.bitwardenRequestWebExtension.registerSession(
-            session,
-            object : BitwardenRequestWebExtension.Listener {
-                override fun onCredentialRequested(request: BitwardenCredentialRequest) {
-                    listener.onBitwardenCredentialRequested(services.bitwardenRequestStore.put(request))
-                }
-
-                override fun onLoginFieldNotFound() {
-                    listener.onBitwardenLoginFieldNotFound()
-                }
-            },
-        )
+        services.bitwardenRequestWebExtension.registerSession(session) { request ->
+            listener.onBitwardenCredentialRequested(services.bitwardenRequestStore.put(request))
+        }
         // これを設定しないと拡張機能がタブごとに出すアイコン・ポップアップを受け取れない
         services.webExtensionActionController.registerSession(session, listener::onExtensionActionPopupChanged)
         services.devToolsWebExtension.registerSession(session, listener::onDevToolsFocusedInputChanged)

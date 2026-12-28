@@ -9,6 +9,7 @@ internal data class BitwardenRequestUiState(
     val username: String,
     val password: String,
     val autofillDisabledMessageVisible: Boolean,
+    val fillFailedMessageVisible: Boolean,
     val fillButtonEnabled: Boolean,
     val usernameCopyButtonEnabled: Boolean,
     val passwordCopyButtonEnabled: Boolean,

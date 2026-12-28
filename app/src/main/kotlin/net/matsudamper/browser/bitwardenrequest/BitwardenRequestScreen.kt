@@ -104,6 +104,13 @@ internal fun BitwardenRequestScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (uiState.fillFailedMessageVisible) {
+                    Text(
+                        text = "ページに入力できませんでした。コピーして貼り付けてください",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 CredentialField(
                     label = "ID",
                     value = uiState.username,
@@ -240,6 +247,7 @@ private fun BitwardenRequestScreenPreview() {
                 username = "user@example.com",
                 password = "password",
                 autofillDisabledMessageVisible = false,
+                fillFailedMessageVisible = false,
                 fillButtonEnabled = true,
                 usernameCopyButtonEnabled = true,
                 passwordCopyButtonEnabled = true,
@@ -260,9 +268,31 @@ private fun BitwardenRequestScreenAutofillDisabledPreview() {
                 username = "",
                 password = "",
                 autofillDisabledMessageVisible = true,
+                fillFailedMessageVisible = false,
                 fillButtonEnabled = false,
                 usernameCopyButtonEnabled = false,
                 passwordCopyButtonEnabled = false,
+                callbacks = PreviewCallbacks,
+            ),
+        )
+    }
+}
+
+@Preview(name = "BitwardenRequestScreenFillFailed")
+@Composable
+private fun BitwardenRequestScreenFillFailedPreview() {
+    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+        BitwardenRequestScreen(
+            uiState = BitwardenRequestUiState(
+                themeMode = ThemeMode.THEME_SYSTEM,
+                siteOrigin = "https://account.example.com",
+                username = "user@example.com",
+                password = "password",
+                autofillDisabledMessageVisible = false,
+                fillFailedMessageVisible = true,
+                fillButtonEnabled = false,
+                usernameCopyButtonEnabled = true,
+                passwordCopyButtonEnabled = true,
                 callbacks = PreviewCallbacks,
             ),
         )

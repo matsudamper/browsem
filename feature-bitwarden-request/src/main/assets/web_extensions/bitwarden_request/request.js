@@ -90,19 +90,18 @@
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    return el.isConnected && el.value !== '';
   }
 
   function fill(fields, credentials) {
-    let filled = false;
+    const results = [];
     if (fields.username && credentials.username) {
-      setFieldValue(fields.username, credentials.username);
-      filled = true;
+      results.push(setFieldValue(fields.username, credentials.username));
     }
     if (fields.password && credentials.password) {
-      setFieldValue(fields.password, credentials.password);
-      filled = true;
+      results.push(setFieldValue(fields.password, credentials.password));
     }
-    return filled;
+    return results.length > 0 && results.every(Boolean);
   }
 
   // アプリの画面が前に出るとページのフォーカスが外れるため、応答を待つ前に控える
@@ -110,9 +109,8 @@
   const response = await browser.runtime.sendNativeMessage(NATIVE_APP_ID, { action: 'request' });
   const credentials = JSON.parse(response);
   if (!credentials) return;
-  if (!fill(findLoginFields(focused), credentials)) {
-    await browser.runtime.sendNativeMessage(NATIVE_APP_ID, { action: 'fieldNotFound' });
-  }
+  const filled = fill(findLoginFields(focused), credentials);
+  await browser.runtime.sendNativeMessage(NATIVE_APP_ID, { action: 'fillResult', filled: filled });
 })().catch(function (error) {
   console.warn('bitwarden-request: 失敗', error);
 });

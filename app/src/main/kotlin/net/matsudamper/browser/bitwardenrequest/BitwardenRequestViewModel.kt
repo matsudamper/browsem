@@ -3,12 +3,14 @@ package net.matsudamper.browser.bitwardenrequest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.feature.bitwardenrequest.BitwardenCredentialRequest
 
@@ -50,9 +52,16 @@ internal class BitwardenRequestViewModel(
 
         override fun onClickFill() {
             val state = viewModelStateFlow.value
-            request?.fill(username = state.username, password = state.password)
-            clearCredential()
-            eventHandler.trySend { it.close() }
+            viewModelStateFlow.update { it.copy(fillStatus = FillStatus.FILLING) }
+            request?.fill(
+                username = state.username,
+                password = state.password,
+                onResult = ::onFillResult,
+            )
+            viewModelScope.launch {
+                delay(FILL_RESULT_TIMEOUT_MS)
+                onFillResult(filled = false)
+            }
         }
 
         override fun onClose() {
@@ -72,7 +81,10 @@ internal class BitwardenRequestViewModel(
             username = state.username,
             password = state.password,
             autofillDisabledMessageVisible = !state.autofillServiceEnabled,
-            fillButtonEnabled = state.username.isNotEmpty() || state.password.isNotEmpty(),
+            fillFailedMessageVisible = state.fillStatus == FillStatus.FAILED,
+            // ページは 1 回の要求に 1 回しか応答を受け取れないため、失敗後は入力し直せない
+            fillButtonEnabled = state.fillStatus == FillStatus.IDLE &&
+                (state.username.isNotEmpty() || state.password.isNotEmpty()),
             usernameCopyButtonEnabled = state.username.isNotEmpty(),
             passwordCopyButtonEnabled = state.password.isNotEmpty(),
             callbacks = callbacks,
@@ -90,6 +102,17 @@ internal class BitwardenRequestViewModel(
         clearCredential()
     }
 
+    private fun onFillResult(filled: Boolean) {
+        if (viewModelStateFlow.value.fillStatus != FillStatus.FILLING) return
+        if (filled) {
+            clearCredential()
+            eventHandler.trySend { it.close() }
+        } else {
+            // 入力できなかったときにコピーで対応できるよう、ログイン情報は残す
+            viewModelStateFlow.update { it.copy(fillStatus = FillStatus.FAILED) }
+        }
+    }
+
     private fun clearCredential() {
         viewModelStateFlow.update { it.copy(username = "", password = "") }
     }
@@ -104,5 +127,12 @@ internal class BitwardenRequestViewModel(
         val username: String = "",
         val password: String = "",
         val autofillServiceEnabled: Boolean = true,
+        val fillStatus: FillStatus = FillStatus.IDLE,
     )
+
+    private enum class FillStatus { IDLE, FILLING, FAILED }
+
+    companion object {
+        private const val FILL_RESULT_TIMEOUT_MS = 3_000L
+    }
 }

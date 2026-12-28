@@ -12,13 +12,21 @@ class BitwardenCredentialRequest(
     private val onRespond: (String) -> Unit,
 ) {
     private var responded = false
+    private var onFillResult: ((filled: Boolean) -> Unit)? = null
 
-    fun fill(username: String, password: String) {
+    /** @param onResult ページの入力欄へ入力できたか。ページが既に無い場合は呼ばれない */
+    fun fill(username: String, password: String, onResult: (filled: Boolean) -> Unit) {
+        onFillResult = onResult
         respond(JSONObject().put("username", username).put("password", password).toString())
     }
 
     fun cancel() {
         respond("null")
+    }
+
+    internal fun notifyFillResult(filled: Boolean) {
+        onFillResult?.invoke(filled)
+        onFillResult = null
     }
 
     // Gecko は応答の JSONObject を拡張機能へ渡せないため、文字列にして返す
