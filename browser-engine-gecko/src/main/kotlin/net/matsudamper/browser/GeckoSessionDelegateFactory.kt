@@ -68,6 +68,7 @@ interface BrowserSessionStateCallbacks {
         onResult: (allow: Boolean) -> Unit,
     )
     fun onFullScreen(fullScreen: Boolean)
+    fun onCameraRecordingChanged(isRecording: Boolean)
 }
 
 data class HistoryStateItem(val uri: String, val title: String)
@@ -79,6 +80,7 @@ data class GeckoSessionDelegateBundle(
     val progressDelegate: GeckoSession.ProgressDelegate,
     val translationsDelegate: TranslationsController.SessionTranslation.Delegate,
     val scrollDelegate: GeckoSession.ScrollDelegate,
+    val mediaDelegate: GeckoSession.MediaDelegate,
 )
 
 fun createGeckoSessionDelegateBundle(
@@ -356,6 +358,16 @@ fun createGeckoSessionDelegateBundle(
                 callbacks.onScrollChanged(scrollY)
             }
         },
+        mediaDelegate = object : GeckoSession.MediaDelegate {
+            override fun onRecordingStatusChanged(
+                session: GeckoSession,
+                devices: Array<out GeckoSession.MediaDelegate.RecordingDevice>,
+            ) {
+                callbacks.onCameraRecordingChanged(
+                    devices.any { it.type == GeckoSession.MediaDelegate.RecordingDevice.Type.CAMERA },
+                )
+            }
+        },
     )
 }
 
@@ -411,6 +423,7 @@ internal class BrowserTabSessionDelegateHost(
     private var cachedWebAppManifest: JSONObject? = null
     private var cachedIsPageLoading: Boolean = false
     private var cachedFullScreen: Boolean = false
+    private var cachedIsCameraRecording: Boolean = false
 
     private val delegateBundle = createGeckoSessionDelegateBundle(
         callbacks = object : BrowserSessionStateCallbacks {
@@ -611,6 +624,11 @@ internal class BrowserTabSessionDelegateHost(
                 synchronized(lock) { cachedFullScreen = fullScreen }
                 currentCallbacks()?.onFullScreen(fullScreen)
             }
+
+            override fun onCameraRecordingChanged(isRecording: Boolean) {
+                synchronized(lock) { cachedIsCameraRecording = isRecording }
+                currentCallbacks()?.onCameraRecordingChanged(isRecording)
+            }
         },
         browserTab = browserTab,
         onOpenNewSessionRequest = { uri ->
@@ -631,6 +649,7 @@ internal class BrowserTabSessionDelegateHost(
         session.progressDelegate = delegateBundle.progressDelegate
         session.translationsSessionDelegate = delegateBundle.translationsDelegate
         session.scrollDelegate = delegateBundle.scrollDelegate
+        session.mediaDelegate = delegateBundle.mediaDelegate
         session.historyDelegate = object : GeckoSession.HistoryDelegate {
             override fun onHistoryStateChange(
                 session: GeckoSession,
@@ -663,6 +682,7 @@ internal class BrowserTabSessionDelegateHost(
         val historyCurrentIndex: Int
         val webAppManifest: JSONObject?
         val fullScreen: Boolean
+        val isCameraRecording: Boolean
         val isPageLoading: Boolean
         val pendingCloseRequest: Boolean
         synchronized(lock) {
@@ -675,6 +695,7 @@ internal class BrowserTabSessionDelegateHost(
             historyCurrentIndex = cachedHistoryCurrentIndex
             webAppManifest = cachedWebAppManifest
             fullScreen = cachedFullScreen
+            isCameraRecording = cachedIsCameraRecording
             isPageLoading = cachedIsPageLoading
             pendingCloseRequest = hasPendingCloseRequest
             hasPendingCloseRequest = false
@@ -692,6 +713,7 @@ internal class BrowserTabSessionDelegateHost(
             callbacks.onWebAppManifest(webAppManifest)
         }
         callbacks.onFullScreen(fullScreen)
+        callbacks.onCameraRecordingChanged(isCameraRecording)
         flushPendingRequests()
         if (pendingCloseRequest) {
             onCloseRequest?.invoke()

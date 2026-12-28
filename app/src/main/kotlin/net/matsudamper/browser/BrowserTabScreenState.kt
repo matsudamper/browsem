@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import net.matsudamper.browser.camera.CameraControlState
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
 import net.matsudamper.browser.data.SiteGeolocationState
@@ -329,6 +330,19 @@ internal class BrowserTabScreenState(
     private var lastLoadRequestUri: String? = null
 
     var isFullScreen by mutableStateOf(false)
+
+    private var isCameraRecording by mutableStateOf(false)
+
+    val cameraControlState get() = pageCallbacks.cameraControlState
+
+    /** @return このページがカメラを使用していない場合は null */
+    fun createCameraControlUiState(cameraState: CameraControlState): CameraControlUiState? {
+        return if (isCameraRecording) {
+            createCameraControlUiState(state = cameraState, pageCallbacks = pageCallbacks)
+        } else {
+            null
+        }
+    }
 
     var renderReady by mutableStateOf(false)
 
@@ -1355,6 +1369,10 @@ internal class BrowserTabScreenState(
     ) {
         val lang = translationState?.detectedLanguages?.docLangTag ?: return
         translation.onDetectedLanguageChanged(lang)
+    }
+
+    override fun onCameraRecordingChanged(isRecording: Boolean) {
+        isCameraRecording = isRecording
     }
 
     override fun onFullScreen(fullScreen: Boolean) {

@@ -24,6 +24,10 @@ gradlePlugin {
             id = "browser-jvm-library-convention"
             implementationClass = "net.matsudamper.browser.buildlogic.BrowserJvmLibraryConventionPlugin"
         }
+        register("geckoCameraHooksConvention") {
+            id = "gecko-camera-hooks-convention"
+            implementationClass = "net.matsudamper.browser.buildlogic.GeckoCameraHooksConventionPlugin"
+        }
         register("ktlintConvention") {
             id = "ktlint-convention"
             implementationClass = "net.matsudamper.browser.buildlogic.KtlintConventionPlugin"

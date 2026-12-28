@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -52,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -1553,6 +1555,20 @@ internal fun GeckoBrowserTab(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .imeAboveNavigationBarsPadding(),
+                )
+            }
+
+            val cameraControlState by state.cameraControlState.collectAsState()
+            val cameraControlUiState = cameraControlState?.let { cameraState ->
+                state.createCameraControlUiState(cameraState)
+            }
+            if (cameraControlUiState != null) {
+                CameraControlOverlay(
+                    uiState = cameraControlUiState,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(16.dp),
                 )
             }
         }
