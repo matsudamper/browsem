@@ -1095,7 +1095,7 @@ internal class BrowserTabScreenState(
         browserTab.faviconBitmap = null
         webAppManifestJson = null
         isFullPageLoadPending = true
-        sitePermissionDialogState.clearCameraAllowedOnce()
+        sitePermissionDialogState.resetCameraForNewPage()
     }
 
     override fun onPageStop(success: Boolean) {

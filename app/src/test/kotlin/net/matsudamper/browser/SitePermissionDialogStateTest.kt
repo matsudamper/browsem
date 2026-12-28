@@ -42,12 +42,25 @@ class SitePermissionDialogStateTest {
         state.confirmCamera(PermissionChoice.AllowOnce)
         first.await()
 
-        state.clearCameraAllowedOnce()
+        state.resetCameraForNewPage()
 
         val second = requestCamera(HOST)
         assertNotNull(state.cameraDialog)
         state.dismissCamera()
         assertFalse(second.await())
+    }
+
+    @Test
+    fun `未回答の確認はページを離れると拒否として閉じる`() = runBlocking {
+        givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
+        val request = requestCamera(HOST)
+        assertNotNull(state.cameraDialog)
+
+        state.resetCameraForNewPage()
+
+        assertNull(state.cameraDialog)
+        assertFalse(request.await())
+        coVerify(exactly = 0) { pageCallbacks.onSaveCameraPermission(any(), any()) }
     }
 
     @Test
