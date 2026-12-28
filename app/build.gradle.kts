@@ -118,6 +118,7 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
     val hasPaparazziTask = gradle.startParameter.taskNames.any {
         it.lowercase().contains("paparazzi")
     }
