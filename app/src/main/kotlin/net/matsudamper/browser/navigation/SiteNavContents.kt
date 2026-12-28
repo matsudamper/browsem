@@ -8,10 +8,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.flow.receiveAsFlow
 import net.matsudamper.browser.OuterNavActions
 import net.matsudamper.browser.TabSecurityInfo
 import net.matsudamper.browser.data.forminput.FormInputOrigin
+import net.matsudamper.browser.openAppSettings
 import net.matsudamper.browser.screen.siteforminput.SiteFormInputFieldScreenViewModel
 import net.matsudamper.browser.screen.siteforminput.SiteFormInputPathScreenViewModel
 import net.matsudamper.browser.screen.siteforminput.SiteFormInputPathsScreenViewModel
@@ -51,6 +54,7 @@ internal fun SiteSettingsNavContent(
     navActions: OuterNavActions,
     findTabSecurityInfo: (tabId: String) -> TabSecurityInfo?,
 ) {
+    val context = LocalContext.current
     val formInputOrigin = FormInputOrigin(
         scheme = key.scheme,
         host = key.host,
@@ -70,6 +74,10 @@ internal fun SiteSettingsNavContent(
     ) { results ->
         siteSettingsUiState.callbacks.onLocationPermissionResult(results.values.any { it })
     }
+    LifecycleResumeEffect(siteSettingsUiState.callbacks) {
+        siteSettingsUiState.callbacks.refreshAppPermissions()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(siteSettingsViewModel) {
         siteSettingsViewModel.eventHandler.receiveAsFlow().collect { handler ->
             handler(object : SiteSettingsScreenViewModel.Event {
@@ -80,6 +88,10 @@ internal fun SiteSettingsNavContent(
                             Manifest.permission.ACCESS_COARSE_LOCATION,
                         ),
                     )
+                }
+
+                override fun openAppSettings() {
+                    openAppSettings(context)
                 }
 
                 override fun navigateToSavedFormInputs() {

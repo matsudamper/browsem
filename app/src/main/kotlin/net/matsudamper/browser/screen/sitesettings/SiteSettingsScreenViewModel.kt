@@ -7,13 +7,16 @@ import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
+import net.matsudamper.browser.MediaCapturePermission
 import net.matsudamper.browser.TabSecurityInfo
 import net.matsudamper.browser.awaitGecko
 import net.matsudamper.browser.data.SiteGeolocationState
@@ -32,6 +35,7 @@ internal class SiteSettingsScreenViewModel(
     private val formInputRepository: FormInputRepository,
     private val geckoRuntime: GeckoRuntime,
     private val publicSuffixList: PublicSuffixList,
+    private val isGrantedToApp: (MediaCapturePermission) -> Boolean,
     securityInfo: TabSecurityInfo?,
 ) : ViewModel() {
 
@@ -42,10 +46,14 @@ internal class SiteSettingsScreenViewModel(
         fun onRequestLocationPermission()
 
         fun navigateToSavedFormInputs()
+
+        fun openAppSettings()
     }
 
     // 権限要求の多重発行を防ぐ in-flight フラグ
     private var isLocationPermissionRequestInFlight = false
+
+    private val missingAppPermissions = MutableStateFlow(findMissingAppPermissions())
 
     private val callbacks = object : SiteSettingsScreenUiState.Callbacks {
         override fun setCameraPermission(state: SitePermissionState) {
@@ -88,6 +96,14 @@ internal class SiteSettingsScreenViewModel(
 
         override fun openSavedFormInputs() {
             eventHandler.trySend { it.navigateToSavedFormInputs() }
+        }
+
+        override fun openAppSettings() {
+            eventHandler.trySend { it.openAppSettings() }
+        }
+
+        override fun refreshAppPermissions() {
+            missingAppPermissions.value = findMissingAppPermissions()
         }
 
         override fun setGeolocationState(state: SiteGeolocationState) {
@@ -138,12 +154,18 @@ internal class SiteSettingsScreenViewModel(
             }
         }
         viewModelScope.launch {
-            siteSettingsRepository.requestedCameraPermission(host).collectLatest { permission ->
+            observeDevicePermission(
+                permission = MediaCapturePermission.Camera,
+                siteState = siteSettingsRepository.requestedCameraPermission(host),
+            ).collectLatest { permission ->
                 uiStateFlow.update { it.copy(cameraPermission = permission) }
             }
         }
         viewModelScope.launch {
-            siteSettingsRepository.requestedMicrophonePermission(host).collectLatest { permission ->
+            observeDevicePermission(
+                permission = MediaCapturePermission.Microphone,
+                siteState = siteSettingsRepository.requestedMicrophonePermission(host),
+            ).collectLatest { permission ->
                 uiStateFlow.update { it.copy(microphonePermission = permission) }
             }
         }
@@ -158,6 +180,23 @@ internal class SiteSettingsScreenViewModel(
             }
         }
     }.asStateFlow()
+
+    private fun findMissingAppPermissions(): Set<MediaCapturePermission> {
+        return MediaCapturePermission.entries.filterNot(isGrantedToApp).toSet()
+    }
+
+    private fun observeDevicePermission(
+        permission: MediaCapturePermission,
+        siteState: Flow<SitePermissionState?>,
+    ): Flow<SiteSettingsScreenUiState.DevicePermission?> {
+        return combine(siteState, missingAppPermissions) { state, missing ->
+            when {
+                state == null -> null
+                permission in missing -> SiteSettingsScreenUiState.DevicePermission.MissingAppPermission
+                else -> SiteSettingsScreenUiState.DevicePermission.Selectable(state)
+            }
+        }
+    }
 
     private fun createTlsCertificateUiState(
         securityInfo: TabSecurityInfo?,
