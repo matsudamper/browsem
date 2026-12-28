@@ -20,9 +20,14 @@ import org.mozilla.geckoview.WebExtension
  * - タブ固有の上書き (GeckoSession#webExtensionController#setActionDelegate)
  * の 2 系統で通知してくるため、両方を保持して [WebExtension.Action.withDefault] でマージする。
  * どちらの delegate も登録しないと拡張機能側の browserAction API がタブに反映されない。
+ *
+ * @param builtInActionExtensionIds ビルトイン拡張機能のうち、アイコンを公開するものの ID
  */
 @Stable
-class WebExtensionActionController(private val runtime: GeckoRuntime) {
+class WebExtensionActionController(
+    private val runtime: GeckoRuntime,
+    private val builtInActionExtensionIds: Set<String>,
+) {
 
     /** メニューに 1 アイコンとして表示する拡張機能アクション */
     @Stable
@@ -141,8 +146,7 @@ class WebExtensionActionController(private val runtime: GeckoRuntime) {
      * インストール済みの拡張機能・新規に ready になった拡張機能の双方から呼ばれる。
      */
     fun attachExtension(extension: WebExtension) {
-        // ビルトイン拡張機能 (ThemeColor/Media 等) は browserAction を持たないため対象外
-        if (extension.isBuiltIn) return
+        if (!hasPublicAction(extension)) return
         extensions[extension.id] = extension
         extension.setActionDelegate(actionDelegate)
         popupCallbacks.keys.forEach { session ->
@@ -300,12 +304,16 @@ class WebExtensionActionController(private val runtime: GeckoRuntime) {
         }
     }
 
+    private fun hasPublicAction(extension: WebExtension): Boolean {
+        return !extension.isBuiltIn || extension.id in builtInActionExtensionIds
+    }
+
     private fun updateEntry(
         extension: WebExtension,
         session: GeckoSession?,
         transform: (ActionEntry) -> ActionEntry,
     ) {
-        if (extension.isBuiltIn) return
+        if (!hasPublicAction(extension)) return
         // アクションだけが先に届く拡張機能でもメニューへ出せるよう、ここでも登録しておく
         if (!extensions.containsKey(extension.id)) {
             extensions[extension.id] = extension

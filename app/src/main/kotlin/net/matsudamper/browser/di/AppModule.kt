@@ -332,7 +332,10 @@ internal fun translatorApiWebExtension(
 // 拡張機能のツールバーアクションはランタイム単位で受け取るため single
 @Single
 internal fun webExtensionActionController(runtime: GeckoRuntime): WebExtensionActionController {
-    return WebExtensionActionController(runtime)
+    return WebExtensionActionController(
+        runtime = runtime,
+        builtInActionExtensionIds = setOf(),
+    )
 }
 
 @Single
