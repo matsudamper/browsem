@@ -220,9 +220,6 @@ fun SiteSettingsScreen(
                                 onSelect = uiState.callbacks::setCameraPermission,
                                 onOpenAppSettings = uiState.callbacks::openAppSettings,
                             )
-                            if (uiState.cameraOptions.isNotEmpty()) {
-                                CameraSelection(options = uiState.cameraOptions)
-                            }
                         }
                     }
                     if (microphonePermission != null) {
@@ -284,6 +281,13 @@ fun SiteSettingsScreen(
             }
 
             Spacer(Modifier.height(12.dp))
+
+            if (uiState.cameraOptions.isNotEmpty()) {
+                SettingSection(title = "使用するカメラ") {
+                    CameraSelection(options = uiState.cameraOptions)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (uiState.savedFormInputPathCount > 0) {
                 SettingSection(title = "保存したフォーム入力") {
@@ -441,11 +445,6 @@ private fun CameraSelection(
     options: List<SiteSettingsScreenUiState.CameraOption>,
 ) {
     Column {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "使用するカメラ",
-            style = MaterialTheme.typography.titleSmall,
-        )
         Column(Modifier.selectableGroup()) {
             options.forEach { option ->
                 SettingsRadioOption(
