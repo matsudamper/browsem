@@ -1,9 +1,9 @@
 package net.matsudamper.browser.bitwardenrequest
 
 import android.os.Looper
+import kotlinx.coroutines.flow.flowOf
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.flowOf
 import net.matsudamper.browser.data.BrowserSettings
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.feature.bitwardenrequest.BitwardenCredentialRequest
