@@ -8,6 +8,8 @@ import net.matsudamper.browser.data.SitePermissionState
 data class SiteSettingsScreenUiState(
     val callbacks: Callbacks,
     val host: String,
+    /** カメラ権限の状態。サイトから一度も要求されていない場合は null で、項目を表示しない */
+    val cameraPermission: SitePermissionState?,
     /** マイク権限の状態。サイトから一度も要求されていない場合は null で、項目を表示しない */
     val microphonePermission: SitePermissionState?,
     /** 位置情報の扱い。サイトから一度も要求されていない場合は null で、項目を表示しない */
@@ -47,6 +49,7 @@ data class SiteSettingsScreenUiState(
     }
 
     interface Callbacks {
+        fun setCameraPermission(state: SitePermissionState)
         fun setMicrophonePermission(state: SitePermissionState)
         fun setGeolocationState(state: SiteGeolocationState)
         fun setAutoplayPermission(state: SitePermissionState)

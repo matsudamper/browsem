@@ -48,6 +48,12 @@ internal class SiteSettingsScreenViewModel(
     private var isLocationPermissionRequestInFlight = false
 
     private val callbacks = object : SiteSettingsScreenUiState.Callbacks {
+        override fun setCameraPermission(state: SitePermissionState) {
+            viewModelScope.launch {
+                siteSettingsRepository.setCameraPermission(host, state)
+            }
+        }
+
         override fun setMicrophonePermission(state: SitePermissionState) {
             viewModelScope.launch {
                 siteSettingsRepository.setMicrophonePermission(host, state)
@@ -114,6 +120,7 @@ internal class SiteSettingsScreenViewModel(
         SiteSettingsScreenUiState(
             callbacks = callbacks,
             host = host,
+            cameraPermission = null,
             microphonePermission = null,
             geolocationState = null,
             autoplayPermission = null,
@@ -128,6 +135,11 @@ internal class SiteSettingsScreenViewModel(
         viewModelScope.launch {
             formInputRepository.observeSavedPathCount(formInputOrigin).collectLatest { count ->
                 uiStateFlow.update { it.copy(savedFormInputPathCount = count) }
+            }
+        }
+        viewModelScope.launch {
+            siteSettingsRepository.requestedCameraPermission(host).collectLatest { permission ->
+                uiStateFlow.update { it.copy(cameraPermission = permission) }
             }
         }
         viewModelScope.launch {
