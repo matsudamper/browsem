@@ -41,6 +41,21 @@
     return el.type === 'email' || USERNAME_NAME_PATTERN.test(el.name) || USERNAME_NAME_PATTERN.test(el.id);
   }
 
+  function isUsernameField(el) {
+    return isTextField(el) && (hasUsernameAutocomplete(el) || looksLikeUsername(el));
+  }
+
+  function findPasswordOf(username, inputs) {
+    if (username.form) {
+      return inputs.find(function (el) { return el.form === username.form && isPasswordField(el); }) || null;
+    }
+    // form がなければ所属が分からないため、別の ID 欄より手前にあるパスワード欄だけを対とみなす
+    const next = inputs.slice(inputs.indexOf(username) + 1).find(function (el) {
+      return !el.form && (isPasswordField(el) || isUsernameField(el));
+    });
+    return next && isPasswordField(next) ? next : null;
+  }
+
   function deepActiveElement() {
     let active = document.activeElement;
     while (active && active.shadowRoot && active.shadowRoot.activeElement) {
@@ -55,11 +70,11 @@
     const passwords = inputs.filter(isPasswordField);
 
     const focusedUsername = textFields.find(function (el) {
-      return el === focused && (hasUsernameAutocomplete(el) || looksLikeUsername(el));
+      return el === focused && isUsernameField(el);
     });
     // ID だけを先に入力するフォームを選んでいるときに、別のフォームのパスワード欄へ入力しない
-    if (focusedUsername && !passwords.some(function (el) { return el.form === focusedUsername.form; })) {
-      return { username: focusedUsername, password: null };
+    if (focusedUsername) {
+      return { username: focusedUsername, password: findPasswordOf(focusedUsername, inputs) };
     }
 
     const password = passwords.find(function (el) { return el === focused; }) ||
