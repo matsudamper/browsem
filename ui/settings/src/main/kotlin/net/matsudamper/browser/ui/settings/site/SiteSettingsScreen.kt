@@ -160,8 +160,9 @@ fun SiteSettingsScreen(
             SettingSection(title = "サイトが要求した権限") {
                 val hasGeolocation = uiState.geolocationState != null
                 val hasMicrophone = uiState.microphonePermission != null
+                val hasCamera = uiState.cameraOptions.isNotEmpty()
                 val hasAutoplay = uiState.autoplayPermission != null
-                if (!hasGeolocation && !hasMicrophone && !hasAutoplay) {
+                if (!hasGeolocation && !hasMicrophone && !hasCamera && !hasAutoplay) {
                     Text(
                         text = "このサイトが要求した権限はありません",
                         style = MaterialTheme.typography.bodyMedium,
@@ -244,8 +245,32 @@ fun SiteSettingsScreen(
                             }
                         }
                     }
-                    if (hasAutoplay) {
+                    if (hasCamera) {
                         if (hasGeolocation || hasMicrophone) {
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        PermissionGroup(
+                            title = "使用するカメラ",
+                            iconRes = R.drawable.ic_photo_camera,
+                        ) {
+                            Column(Modifier.selectableGroup()) {
+                                uiState.cameraOptions.forEach { option ->
+                                    SettingsRadioOption(
+                                        label = option.label,
+                                        selected = option.selected,
+                                        onClick = option.listener::onClick,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "サイトが必須で指定するカメラがある場合は、サイトの指定を優先します",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (hasAutoplay) {
+                        if (hasGeolocation || hasMicrophone || hasCamera) {
                             Spacer(Modifier.height(12.dp))
                         }
                         PermissionGroup(
@@ -425,7 +450,22 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
     override fun onLocationPermissionResult(granted: Boolean) = Unit
 }
 
-// 証明書・位置情報・マイク・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する
+private val previewCameraOptions = listOf(
+    "自動（サイトの指定に従う）",
+    "背面カメラ 1（24mm相当）",
+    "前面カメラ（26mm相当）",
+    "背面カメラ 2（13mm相当）",
+).mapIndexed { index, label ->
+    SiteSettingsScreenUiState.CameraOption(
+        label = label,
+        selected = index == 0,
+        listener = object : SiteSettingsScreenUiState.CameraOption.Listener {
+            override fun onClick() = Unit
+        },
+    )
+}
+
+// 証明書・位置情報・マイク・カメラ・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenWithFormInputPreview() {
@@ -435,6 +475,7 @@ private fun SiteSettingsScreenWithFormInputPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = null,
                 tlsCertificate = null,
@@ -447,7 +488,7 @@ private fun SiteSettingsScreenWithFormInputPreview() {
     }
 }
 
-@Preview(showBackground = true, heightDp = 1400)
+@Preview(showBackground = true, heightDp = 1700)
 @Composable
 private fun SiteSettingsScreenPreview() {
     BrowserTheme(darkTheme = false) {
@@ -456,6 +497,7 @@ private fun SiteSettingsScreenPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = SitePermissionState.SITE_PERMISSION_ASK,
+                cameraOptions = previewCameraOptions,
                 geolocationState = SiteGeolocationState.SITE_GEOLOCATION_MOCK,
                 autoplayPermission = SitePermissionState.SITE_PERMISSION_DENY,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Available(
@@ -484,6 +526,7 @@ private fun SiteSettingsScreenGeolocationOnlyPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = SiteGeolocationState.SITE_GEOLOCATION_DENY,
                 autoplayPermission = null,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Insecure,
@@ -506,6 +549,7 @@ private fun SiteSettingsScreenAutoplayOnlyPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = SitePermissionState.SITE_PERMISSION_ASK,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Insecure,
@@ -528,6 +572,7 @@ private fun SiteSettingsScreenShortContentPreview() {
                 callbacks = previewCallbacks,
                 host = "a.test",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = null,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Insecure,
@@ -550,6 +595,7 @@ private fun SiteSettingsScreenLandscapePreview() {
                 callbacks = previewCallbacks,
                 host = "a.test",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = null,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Insecure,
@@ -571,6 +617,7 @@ private fun SiteSettingsScreenNoRequestedPermissionPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = null,
                 tlsCertificate = null,
@@ -624,6 +671,7 @@ private fun SiteSettingsScreenClearCookieConfirmPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 microphonePermission = null,
+                cameraOptions = listOf(),
                 geolocationState = null,
                 autoplayPermission = null,
                 tlsCertificate = null,

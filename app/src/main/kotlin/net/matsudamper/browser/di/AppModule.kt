@@ -40,6 +40,7 @@ import net.matsudamper.browser.data.TabGroupRepositoryImpl
 import net.matsudamper.browser.data.TabRepository
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.data.address.AddressRepository
+import net.matsudamper.browser.data.camera.CameraDeviceRepository
 import net.matsudamper.browser.data.crashlog.CrashLogRepository
 import net.matsudamper.browser.data.download.DownloadRepository
 import net.matsudamper.browser.data.forminput.FormInputOrigin
@@ -120,6 +121,9 @@ internal fun settingsRepository(context: Context): SettingsRepository = Settings
 
 @Single
 internal fun siteSettingsRepository(context: Context): SiteSettingsRepository = SiteSettingsRepository(context)
+
+@Single
+internal fun cameraDeviceRepository(context: Context): CameraDeviceRepository = CameraDeviceRepository(context)
 
 @Single
 internal fun tabRepository(context: Context): TabRepository = TabRepository(context)
@@ -489,6 +493,7 @@ internal fun siteSettingsListScreenViewModel(
 internal fun siteSettingsScreenViewModel(
     @InjectedParam params: SiteSettingsScreenParams,
     siteSettingsRepository: SiteSettingsRepository,
+    cameraDeviceRepository: CameraDeviceRepository,
     formInputRepository: FormInputRepository,
     geckoRuntime: GeckoRuntime,
     publicSuffixList: PublicSuffixList,
@@ -497,6 +502,7 @@ internal fun siteSettingsScreenViewModel(
         host = params.host,
         formInputOrigin = params.formInputOrigin,
         siteSettingsRepository = siteSettingsRepository,
+        cameraDeviceRepository = cameraDeviceRepository,
         formInputRepository = formInputRepository,
         geckoRuntime = geckoRuntime,
         publicSuffixList = publicSuffixList,

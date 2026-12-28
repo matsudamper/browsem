@@ -10,6 +10,8 @@ data class SiteSettingsScreenUiState(
     val host: String,
     /** マイク権限の状態。サイトから一度も要求されていない場合は null で、項目を表示しない */
     val microphonePermission: SitePermissionState?,
+    /** サイトがカメラを要求していて、端末に複数のカメラがある場合の選択肢。空の場合は項目を表示しない */
+    val cameraOptions: List<CameraOption>,
     /** 位置情報の扱い。サイトから一度も要求されていない場合は null で、項目を表示しない */
     val geolocationState: SiteGeolocationState?,
     /**
@@ -39,6 +41,17 @@ data class SiteSettingsScreenUiState(
             val validUntil: String,
             val sha256Fingerprint: String,
         ) : TlsCertificate
+    }
+
+    @Stable
+    data class CameraOption(
+        val label: String,
+        val selected: Boolean,
+        val listener: Listener,
+    ) {
+        interface Listener {
+            fun onClick()
+        }
     }
 
     enum class ClearDataType {
