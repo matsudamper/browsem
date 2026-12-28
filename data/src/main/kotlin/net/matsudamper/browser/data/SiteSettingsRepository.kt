@@ -193,6 +193,48 @@ class SiteSettingsRepository(context: Context) {
         }
     }
 
+    /**
+     * 指定ホストで優先するカメラの選択を監視する。
+     * サイトから一度もカメラを要求されていない場合は null を返す
+     */
+    fun requestedCameraSelection(host: String): Flow<SiteCameraSelection?> {
+        return migratedFlow {
+            dao.observe(host).map { settings ->
+                if (settings?.cameraRequested == true) {
+                    settings.cameraId.toSiteCameraSelection()
+                } else {
+                    null
+                }
+            }
+        }.distinctUntilChanged()
+    }
+
+    suspend fun markCameraRequested(host: String) {
+        ensureLegacyMigration()
+        database.withTransaction {
+            dao.ensureHost(host)
+            dao.markCameraRequested(host)
+        }
+    }
+
+    suspend fun getCameraSelection(host: String): SiteCameraSelection {
+        return migratedFlow { dao.observe(host) }.first()?.cameraId.toSiteCameraSelection()
+    }
+
+    suspend fun setCameraSelection(host: String, selection: SiteCameraSelection) {
+        ensureLegacyMigration()
+        database.withTransaction {
+            dao.ensureHost(host)
+            dao.updateCameraId(
+                host = host,
+                cameraId = when (selection) {
+                    SiteCameraSelection.Auto -> null
+                    is SiteCameraSelection.Specific -> selection.cameraId
+                },
+            )
+        }
+    }
+
     private fun <T> migratedFlow(source: () -> Flow<T>): Flow<T> {
         return flow {
             ensureLegacyMigration()
@@ -215,6 +257,8 @@ class SiteSettingsRepository(context: Context) {
                             geolocationRequested = permissions.geolocationRequested,
                             autoplay = permissions.autoplayValue,
                             autoplayRequested = permissions.autoplayRequested,
+                            cameraId = null,
+                            cameraRequested = false,
                         )
                     }
                     database.withTransaction {
@@ -233,6 +277,14 @@ class SiteSettingsRepository(context: Context) {
         if (!legacyFile.exists()) return SiteSettings.getDefaultInstance()
         // 移行元ファイルはロールバックや調査に使えるよう、移行後も削除・更新しない。
         return legacyFile.inputStream().use { inputStream -> SiteSettings.parseFrom(inputStream) }
+    }
+}
+
+private fun String?.toSiteCameraSelection(): SiteCameraSelection {
+    return if (this == null) {
+        SiteCameraSelection.Auto
+    } else {
+        SiteCameraSelection.Specific(this)
     }
 }
 
