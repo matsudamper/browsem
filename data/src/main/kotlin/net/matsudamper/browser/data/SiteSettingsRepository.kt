@@ -90,6 +90,49 @@ class SiteSettingsRepository(context: Context) {
         }
     }
 
+    /** 指定ホストのカメラ権限の状態を監視する。未設定の場合は ASK を返す */
+    fun cameraPermission(host: String): Flow<SitePermissionState> {
+        return migratedFlow {
+            dao.observe(host).map { settings -> settings?.camera.toSitePermissionState() }
+        }.distinctUntilChanged()
+    }
+
+    /**
+     * 指定ホストのカメラ権限の状態を監視する。
+     * サイトから一度も要求されていない場合は null を返す
+     */
+    fun requestedCameraPermission(host: String): Flow<SitePermissionState?> {
+        return migratedFlow {
+            dao.observe(host).map { settings ->
+                if (settings?.cameraRequested == true) {
+                    settings.camera.toSitePermissionState()
+                } else {
+                    null
+                }
+            }
+        }.distinctUntilChanged()
+    }
+
+    suspend fun markCameraPermissionRequested(host: String) {
+        ensureLegacyMigration()
+        database.withTransaction {
+            dao.ensureHost(host)
+            dao.markCameraPermissionRequested(host)
+        }
+    }
+
+    suspend fun getCameraPermission(host: String): SitePermissionState {
+        return cameraPermission(host).first()
+    }
+
+    suspend fun setCameraPermission(host: String, state: SitePermissionState) {
+        ensureLegacyMigration()
+        database.withTransaction {
+            dao.ensureHost(host)
+            dao.updateCameraPermission(host, state.toStoredValue())
+        }
+    }
+
     /**
      * 指定ホストの音声付きメディアの自動再生の状態を監視する。未設定の場合は ASK を返す。
      * 消音メディアの自動再生は常に許可するため、この設定の対象外
@@ -215,6 +258,8 @@ class SiteSettingsRepository(context: Context) {
                             geolocationRequested = permissions.geolocationRequested,
                             autoplay = permissions.autoplayValue,
                             autoplayRequested = permissions.autoplayRequested,
+                            camera = SitePermissionState.SITE_PERMISSION_ASK.toStoredValue(),
+                            cameraRequested = false,
                         )
                     }
                     database.withTransaction {
