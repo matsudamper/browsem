@@ -11,6 +11,7 @@ import net.matsudamper.browser.data.SitePermissionState
  * サイトごとの権限（カメラ・マイク・自動再生）の確認ダイアログ状態。
  *
  * 未設定のサイトではダイアログでユーザーの応答を待ち、選択をサイト設定へ永続化する。
+ * アプリ自体に OS の権限が無い場合は、サイトの確認の代わりに設定への導線を表示する。
  */
 @Stable
 internal class SitePermissionDialogState(
@@ -63,6 +64,10 @@ internal class SitePermissionDialogState(
     var autoplayDialog by mutableStateOf<AutoplayDialog?>(null)
         private set
 
+    /** アプリに OS の権限が無いために使えなかった権限。null の場合はダイアログを表示しない */
+    var missingAppPermissions by mutableStateOf<List<MediaCapturePermission>?>(null)
+        private set
+
     private var cameraAllowedOnceHost: String? = null
 
     fun confirmCamera(choice: PermissionChoice) {
@@ -75,6 +80,14 @@ internal class SitePermissionDialogState(
         val dialog = cameraDialog ?: return
         cameraDialog = null
         dialog.onResult(null)
+    }
+
+    fun showMissingAppPermissions(permissions: List<MediaCapturePermission>) {
+        missingAppPermissions = permissions
+    }
+
+    fun dismissMissingAppPermissions() {
+        missingAppPermissions = null
     }
 
     /** 「今回のみ許可」はページを離れるまで有効なため、ページの読み込み開始時に呼ぶ */

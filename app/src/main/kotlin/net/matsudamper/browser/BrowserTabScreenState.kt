@@ -5,11 +5,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.ScrollState
@@ -26,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
@@ -1397,6 +1401,10 @@ internal class BrowserTabScreenState(
             runCatching {
                 onRequestAndroidPermissions(perms)
             }.onSuccess { granted ->
+                val missingPermissions = mediaPermissions.filterNot { it.androidPermission in granted }
+                if (missingPermissions.isNotEmpty()) {
+                    sitePermissionDialogState.showMissingAppPermissions(missingPermissions)
+                }
                 if (perms.all { it in granted }) onGrant() else onReject()
             }.onFailure {
                 onReject()
@@ -1437,7 +1445,27 @@ internal class BrowserTabScreenState(
         permissions: List<MediaCapturePermission>,
     ): Boolean {
         if (sitePermissionDialogState.isAnyBlocked(host, permissions)) return false
+        val missingPermissions = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it.androidPermission) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missingPermissions.isNotEmpty()) {
+            sitePermissionDialogState.showMissingAppPermissions(missingPermissions)
+            return false
+        }
         return permissions.all { sitePermissionDialogState.resolveMediaCapturePermission(host, it) }
+    }
+
+    fun openAppPermissionSettings() {
+        sitePermissionDialogState.dismissMissingAppPermissions()
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            "package:${context.packageName}".toUri(),
+        )
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "設定を開けませんでした", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onGeolocationPermissionRequest(

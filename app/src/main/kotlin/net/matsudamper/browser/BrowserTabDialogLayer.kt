@@ -107,6 +107,16 @@ internal fun BrowserTabDialogLayer(
         )
     }
 
+    // カメラ・マイクを要求されたが、アプリ自体に OS の権限が無い場合のダイアログ。
+    // サイトごとの許可を確認しても使えないため、確認の代わりに表示する。
+    state.sitePermissionDialogState.missingAppPermissions?.let { permissions ->
+        MissingAppPermissionDialog(
+            permissionNames = permissions.joinToString("と") { it.displayName },
+            onOpenSettings = state::openAppPermissionSettings,
+            onDismiss = state.sitePermissionDialogState::dismissMissingAppPermissions,
+        )
+    }
+
     // サイトごとのカメラ許可確認ダイアログ。
     // 「許可」「ブロック」はサイト設定として永続化され、次回以降は確認せずに適用される。
     // 「今回のみ許可」はページを離れるまで有効で、永続化しない。
@@ -641,6 +651,34 @@ private fun ExternalAppLaunchDialog(
             }
         }
     }
+}
+
+@Composable
+private fun MissingAppPermissionDialog(
+    permissionNames: String,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("アプリに${permissionNames}の権限がありません") },
+        text = {
+            Text(
+                "サイトが${permissionNames}の使用を求めていますが、このアプリに許可されていないため使用できません。" +
+                    "設定の「権限」から${permissionNames}を許可した後、もう一度お試しください。",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenSettings) {
+                Text("設定を開く")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("閉じる")
+            }
+        },
+    )
 }
 
 @Composable
@@ -1433,6 +1471,18 @@ private fun PreviewDuplicateDownloadDialogInProgress() {
             onCancel = {},
             onDismiss = {},
             onOpenFile = {},
+        )
+    }
+}
+
+@Preview(name = "MissingAppPermissionDialog")
+@Composable
+private fun PreviewMissingAppPermissionDialog() {
+    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+        MissingAppPermissionDialog(
+            permissionNames = "カメラとマイク",
+            onOpenSettings = {},
+            onDismiss = {},
         )
     }
 }
