@@ -64,7 +64,7 @@ internal fun GroupTabGrid(
     onTabLongPressWithoutDrag: (TabsScreenTabData) -> Unit,
     tabCardPreviewRegistry: TabCardPreviewRegistry,
     floatingActionButtonBoundsInRoot: Rect?,
-    topOverlayHeight: Dp,
+    topOverlayHeight: Dp?,
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) {
@@ -120,11 +120,17 @@ internal fun GroupTabGrid(
             onTabDragStateChanged(dragDropState.isDragging, dragDropState.dragCenterInRoot)
         }
 
-        LaunchedEffect(Unit) {
-            val selectedIndex = tabs.indexOfFirst { it.id == selectedTabId }.takeIf { it >= 0 }
-            if (selectedIndex != null) {
-                val targetRow = selectedIndex / columns
-                gridState.scrollToItem(targetRow * columns)
+        // 余白が確定する前にスクロールすると、後から余白が増えた分だけ選択中のタブが画面外や FAB の下へずれる
+        val contentPaddingSettled = topOverlayHeight != null &&
+            floatingActionButtonBoundsInRoot != null &&
+            !gridBoundsInRoot.isEmpty
+        LaunchedEffect(contentPaddingSettled) {
+            if (contentPaddingSettled) {
+                val selectedIndex = tabs.indexOfFirst { it.id == selectedTabId }.takeIf { it >= 0 }
+                if (selectedIndex != null) {
+                    val targetRow = selectedIndex / columns
+                    gridState.scrollToItem(targetRow * columns)
+                }
             }
         }
 
@@ -172,7 +178,7 @@ internal fun GroupTabGrid(
                 },
             contentPadding = PaddingValues(
                 start = TabsLayoutDefaults.gridPadding,
-                top = TabsLayoutDefaults.gridPadding + topOverlayHeight,
+                top = TabsLayoutDefaults.gridPadding + (topOverlayHeight ?: 0.dp),
                 end = TabsLayoutDefaults.gridPadding,
                 bottom = TabsLayoutDefaults.gridPadding + floatingActionButtonBottomPadding,
             ),

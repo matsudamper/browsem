@@ -390,7 +390,7 @@ private fun TabsScreenLoadedContent(
 
     // フローティング表示のグループ操作メニューはグリッドに重なるため、
     // 先頭行がメニューへ隠れないよう実測した高さをグリッドの上端余白へ渡す。
-    var floatingMenuHeight by remember { mutableStateOf(0.dp) }
+    var floatingMenuHeight by remember { mutableStateOf<Dp?>(null) }
 
     var isProfileDialogVisible by remember { mutableStateOf(false) }
 
@@ -764,6 +764,43 @@ private fun PreviewFloatingGroupMenu() {
             groups = groups,
             activeGroupIndex = 0,
             selectedTabId = "1",
+            groupHasPlayingTab = listOf(),
+            profileSwitcher = PreviewProfileSwitcherUiState,
+            snackbarHostState = remember { SnackbarHostState() },
+            newTabListener = PreviewNewTabListener,
+            onReorderTabs = { _, _, _ -> },
+            onReorderGroups = { _, _ -> },
+            onGroupSelected = {},
+            onGroupPageChanged = {},
+            onAddGroup = {},
+            onRenameGroup = { _, _ -> },
+            onDeleteGroup = {},
+            onToggleDefaultGroup = {},
+            tabCardPreviewRegistry = PreviewTabCardPreviewRegistry,
+        )
+    }
+}
+
+/** 一覧を開いたときに、選択中のタブがメニューや FAB に隠れない位置までスクロールされる */
+@Composable
+@Preview(name = "末尾のタブを選択中")
+private fun PreviewLastTabSelected() {
+    BrowserTheme(darkTheme = false) {
+        val groups = remember {
+            listOf(
+                TabGroupData(TabGroupId("g1"), "デフォルト"),
+            )
+        }
+        val groupedTabs = remember {
+            listOf(
+                List(12) { index -> previewTabData(id = "$index", title = "タブ $index") },
+            )
+        }
+        TabsScreenLoadedContent(
+            groupedTabs = groupedTabs,
+            groups = groups,
+            activeGroupIndex = 0,
+            selectedTabId = "11",
             groupHasPlayingTab = listOf(),
             profileSwitcher = PreviewProfileSwitcherUiState,
             snackbarHostState = remember { SnackbarHostState() },
