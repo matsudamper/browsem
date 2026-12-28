@@ -1,6 +1,5 @@
 package net.matsudamper.browser
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -1092,6 +1091,7 @@ internal class BrowserTabScreenState(
         browserTab.faviconBitmap = null
         webAppManifestJson = null
         isFullPageLoadPending = true
+        sitePermissionDialogState.clearCameraAllowedOnce()
     }
 
     override fun onPageStop(success: Boolean) {
@@ -1381,11 +1381,15 @@ internal class BrowserTabScreenState(
             onReject()
             return
         }
+        val mediaPermissions = MediaCapturePermission.entries.filter { it.androidPermission in perms }
         coroutineScope.launch {
-            // OS の権限要求の前に、サイトごとのマイク許可を確認する
-            if (Manifest.permission.RECORD_AUDIO in perms) {
-                val host = extractSiteHost(currentPageUrl)
-                if (host == null || !sitePermissionDialogState.resolveMicrophonePermission(host)) {
+            // サイトの許可は後続の onMediaPermissionRequest で確認する。Gecko はここでの拒否に関わらず
+            // メディア要求へ進むため、ここでも確認すると同じ要求でダイアログが二重に表示される。
+            // ブロック済みのサイトのために OS の権限を要求しないよう、サイト設定の参照だけ行う
+            val host = extractSiteHost(currentPageUrl)
+            if (host != null && mediaPermissions.isNotEmpty()) {
+                sitePermissionDialogState.recordRequested(host, mediaPermissions)
+                if (sitePermissionDialogState.isAnyBlocked(host, mediaPermissions)) {
                     onReject()
                     return@launch
                 }
@@ -1406,18 +1410,34 @@ internal class BrowserTabScreenState(
         hasAudio: Boolean,
         onResult: (grantVideo: Boolean, grantAudio: Boolean) -> Unit,
     ) {
-        // マイクを含まない要求（カメラのみ等）はサイト設定を確認せず許可する
-        if (!hasAudio) {
-            onResult(hasVideo, false)
-            return
+        val requestedPermissions = buildList {
+            if (hasVideo) add(MediaCapturePermission.Camera)
+            if (hasAudio) add(MediaCapturePermission.Microphone)
         }
-        coroutineScope.launch {
-            // OS 権限が許可済みの場合は onAndroidPermissionsRequest を経由しないため、
-            // ここでもサイトごとのマイク許可を確認する（未設定ならダイアログを表示する）
+        // Gecko の要求を未解決のまま残さないよう、onResult は必ず一度呼ぶ
+        val completed = AtomicBoolean(false)
+        val job = coroutineScope.launch {
             val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
-            val grantAudio = host != null && sitePermissionDialogState.resolveMicrophonePermission(host)
-            onResult(hasVideo, grantAudio)
+            // カメラとマイクの同時要求は片方でも欠けると Gecko が全体を拒否するため、まとめて可否を決める
+            val granted = host != null && resolveMediaCapturePermissions(host, requestedPermissions)
+            if (completed.compareAndSet(false, true)) {
+                onResult(hasVideo && granted, hasAudio && granted)
+            }
         }
+        job.invokeOnCompletion { cause ->
+            // スコープのキャンセル等で onResult まで到達しなかった場合は拒否として完了させる
+            if (cause != null && completed.compareAndSet(false, true)) {
+                onResult(false, false)
+            }
+        }
+    }
+
+    private suspend fun resolveMediaCapturePermissions(
+        host: String,
+        permissions: List<MediaCapturePermission>,
+    ): Boolean {
+        if (sitePermissionDialogState.isAnyBlocked(host, permissions)) return false
+        return permissions.all { sitePermissionDialogState.resolveMediaCapturePermission(host, it) }
     }
 
     override fun onGeolocationPermissionRequest(

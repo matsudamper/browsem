@@ -8,7 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import net.matsudamper.browser.data.SitePermissionState
 
 /**
- * サイトごとの権限（マイク・自動再生）の確認ダイアログ状態。
+ * サイトごとの権限（カメラ・マイク・自動再生）の確認ダイアログ状態。
  *
  * 未設定のサイトではダイアログでユーザーの応答を待ち、選択をサイト設定へ永続化する。
  */
@@ -25,7 +25,16 @@ internal class SitePermissionDialogState(
         internal val onResult: (Boolean?) -> Unit,
     )
 
-    enum class AutoplayChoice {
+    /**
+     * @param onResult 選択結果。null はダイアログを閉じただけ（今回のみ拒否）
+     */
+    @Stable
+    class CameraDialog(
+        val host: String,
+        internal val onResult: (PermissionChoice?) -> Unit,
+    )
+
+    enum class PermissionChoice {
         /** 許可してサイト設定へ永続化する */
         Allow,
 
@@ -42,14 +51,36 @@ internal class SitePermissionDialogState(
     @Stable
     class AutoplayDialog(
         val host: String,
-        internal val onResult: (AutoplayChoice?) -> Unit,
+        internal val onResult: (PermissionChoice?) -> Unit,
     )
+
+    var cameraDialog by mutableStateOf<CameraDialog?>(null)
+        private set
 
     var microphoneDialog by mutableStateOf<MicrophoneDialog?>(null)
         private set
 
     var autoplayDialog by mutableStateOf<AutoplayDialog?>(null)
         private set
+
+    private var cameraAllowedOnceHost: String? = null
+
+    fun confirmCamera(choice: PermissionChoice) {
+        val dialog = cameraDialog ?: return
+        cameraDialog = null
+        dialog.onResult(choice)
+    }
+
+    fun dismissCamera() {
+        val dialog = cameraDialog ?: return
+        cameraDialog = null
+        dialog.onResult(null)
+    }
+
+    /** 「今回のみ許可」はページを離れるまで有効なため、ページの読み込み開始時に呼ぶ */
+    fun clearCameraAllowedOnce() {
+        cameraAllowedOnceHost = null
+    }
 
     fun confirmMicrophone(allow: Boolean) {
         val dialog = microphoneDialog ?: return
@@ -63,7 +94,7 @@ internal class SitePermissionDialogState(
         dialog.onResult(null)
     }
 
-    fun confirmAutoplay(choice: AutoplayChoice) {
+    fun confirmAutoplay(choice: PermissionChoice) {
         val dialog = autoplayDialog ?: return
         autoplayDialog = null
         dialog.onResult(choice)
@@ -75,12 +106,80 @@ internal class SitePermissionDialogState(
         dialog.onResult(null)
     }
 
+    /** 要求があったことを記録し、「サイトの設定」画面に項目を表示できるようにする */
+    suspend fun recordRequested(host: String, permissions: List<MediaCapturePermission>) {
+        permissions.forEach { permission ->
+            when (permission) {
+                MediaCapturePermission.Camera -> pageCallbacks.onCameraPermissionRequested(host)
+                MediaCapturePermission.Microphone -> pageCallbacks.onMicrophonePermissionRequested(host)
+            }
+        }
+    }
+
+    /** サイト設定でブロックされている権限が 1 つでも含まれるか */
+    suspend fun isAnyBlocked(host: String, permissions: List<MediaCapturePermission>): Boolean {
+        return permissions.any { permission ->
+            val state = when (permission) {
+                MediaCapturePermission.Camera -> pageCallbacks.findCameraPermission(host)
+                MediaCapturePermission.Microphone -> pageCallbacks.findMicrophonePermission(host)
+            }
+            state == SitePermissionState.SITE_PERMISSION_DENY
+        }
+    }
+
+    suspend fun resolveMediaCapturePermission(host: String, permission: MediaCapturePermission): Boolean {
+        return when (permission) {
+            MediaCapturePermission.Camera -> resolveCameraPermission(host)
+            MediaCapturePermission.Microphone -> resolveMicrophonePermission(host)
+        }
+    }
+
+    /**
+     * サイトごとのカメラ権限を解決する。
+     * 未設定 (ASK) の場合は確認ダイアログを表示してユーザーの応答を待つ。
+     * 「許可」「ブロック」はサイト設定として永続化する。
+     * カメラの切り替えなどで 1 ページから何度も要求されるため、「今回のみ許可」はページを離れるまで有効とする。
+     */
+    private suspend fun resolveCameraPermission(host: String): Boolean {
+        pageCallbacks.onCameraPermissionRequested(host)
+        when (pageCallbacks.findCameraPermission(host)) {
+            SitePermissionState.SITE_PERMISSION_ALLOW -> return true
+            SitePermissionState.SITE_PERMISSION_DENY -> return false
+            else -> Unit
+        }
+        if (cameraAllowedOnceHost == host) return true
+        // 表示中のダイアログが残っている場合は今回のみ拒否として閉じる
+        dismissCamera()
+        val result = CompletableDeferred<PermissionChoice?>()
+        cameraDialog = CameraDialog(host) { choice ->
+            result.complete(choice)
+        }
+        return when (result.await()) {
+            PermissionChoice.Allow -> {
+                pageCallbacks.onSaveCameraPermission(host, SitePermissionState.SITE_PERMISSION_ALLOW)
+                true
+            }
+
+            PermissionChoice.AllowOnce -> {
+                cameraAllowedOnceHost = host
+                true
+            }
+
+            PermissionChoice.Deny -> {
+                pageCallbacks.onSaveCameraPermission(host, SitePermissionState.SITE_PERMISSION_DENY)
+                false
+            }
+
+            null -> false
+        }
+    }
+
     /**
      * サイトごとのマイク権限を解決する。
      * 未設定 (ASK) の場合は確認ダイアログを表示してユーザーの応答を待ち、
      * 許可/ブロックの選択をサイト設定として永続化する。
      */
-    suspend fun resolveMicrophonePermission(host: String): Boolean {
+    private suspend fun resolveMicrophonePermission(host: String): Boolean {
         // 要求があったことを記録し、「サイトの設定」画面にマイクの項目を表示できるようにする
         pageCallbacks.onMicrophonePermissionRequested(host)
         when (pageCallbacks.findMicrophonePermission(host)) {
@@ -132,17 +231,17 @@ internal class SitePermissionDialogState(
             autoplayDialog = null
             dialog.onResult(null)
         }
-        val result = CompletableDeferred<AutoplayChoice?>()
+        val result = CompletableDeferred<PermissionChoice?>()
         autoplayDialog = AutoplayDialog(host) { choice ->
             result.complete(choice)
         }
         val persistedState = when (val choice = result.await()) {
-            AutoplayChoice.Allow -> SitePermissionState.SITE_PERMISSION_ALLOW
+            PermissionChoice.Allow -> SitePermissionState.SITE_PERMISSION_ALLOW
 
-            AutoplayChoice.Deny -> SitePermissionState.SITE_PERMISSION_DENY
+            PermissionChoice.Deny -> SitePermissionState.SITE_PERMISSION_DENY
 
             // 今回のみ許可・未選択は永続化せず ASK のままにして、次回も確認する
-            AutoplayChoice.AllowOnce, null -> return choice == AutoplayChoice.AllowOnce
+            PermissionChoice.AllowOnce, null -> return choice == PermissionChoice.AllowOnce
         }
         pageCallbacks.onSaveAutoplayPermission(host = host, state = persistedState)
         return persistedState == SitePermissionState.SITE_PERMISSION_ALLOW

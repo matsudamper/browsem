@@ -107,8 +107,33 @@ internal fun BrowserTabDialogLayer(
         )
     }
 
+    // サイトごとのカメラ許可確認ダイアログ。
+    // 「許可」「ブロック」はサイト設定として永続化され、次回以降は確認せずに適用される。
+    // 「今回のみ許可」はページを離れるまで有効で、永続化しない。
+    state.sitePermissionDialogState.cameraDialog?.let { dialog ->
+        CameraPermissionDialog(
+            host = dialog.host,
+            onAllow = {
+                state.sitePermissionDialogState.confirmCamera(
+                    SitePermissionDialogState.PermissionChoice.Allow,
+                )
+            },
+            onAllowOnce = {
+                state.sitePermissionDialogState.confirmCamera(
+                    SitePermissionDialogState.PermissionChoice.AllowOnce,
+                )
+            },
+            onDeny = {
+                state.sitePermissionDialogState.confirmCamera(
+                    SitePermissionDialogState.PermissionChoice.Deny,
+                )
+            },
+            onDismiss = state.sitePermissionDialogState::dismissCamera,
+        )
+    }
+
     // サイトごとのマイク許可確認ダイアログ。
-    // OS の権限ダイアログより前に表示され、選択はサイト設定として永続化される。
+    // OS の権限が許可された後に表示され、選択はサイト設定として永続化される。
     state.sitePermissionDialogState.microphoneDialog?.let { dialog ->
         AlertDialog(
             onDismissRequest = state.sitePermissionDialogState::dismissMicrophone,
@@ -140,17 +165,17 @@ internal fun BrowserTabDialogLayer(
             host = dialog.host,
             onAllow = {
                 state.sitePermissionDialogState.confirmAutoplay(
-                    SitePermissionDialogState.AutoplayChoice.Allow,
+                    SitePermissionDialogState.PermissionChoice.Allow,
                 )
             },
             onAllowOnce = {
                 state.sitePermissionDialogState.confirmAutoplay(
-                    SitePermissionDialogState.AutoplayChoice.AllowOnce,
+                    SitePermissionDialogState.PermissionChoice.AllowOnce,
                 )
             },
             onDeny = {
                 state.sitePermissionDialogState.confirmAutoplay(
-                    SitePermissionDialogState.AutoplayChoice.Deny,
+                    SitePermissionDialogState.PermissionChoice.Deny,
                 )
             },
             onDismiss = state.sitePermissionDialogState::dismissAutoplay,
@@ -616,6 +641,41 @@ private fun ExternalAppLaunchDialog(
             }
         }
     }
+}
+
+@Composable
+private fun CameraPermissionDialog(
+    host: String,
+    onAllow: () -> Unit,
+    onAllowOnce: () -> Unit,
+    onDeny: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("カメラの使用許可") },
+        text = {
+            Text(
+                "$host がカメラの使用を求めています。" +
+                    "「今回のみ許可」はページを離れるまで有効で、設定は保存されません。" +
+                    "この設定はメニューの「サイトの設定」から変更できます。",
+            )
+        },
+        // 選択肢が3つあり、日本語ラベルは横並びだと狭い画面で見切れるため縦に並べる
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onAllow) {
+                    Text("許可")
+                }
+                TextButton(onClick = onAllowOnce) {
+                    Text("今回のみ許可")
+                }
+                TextButton(onClick = onDeny) {
+                    Text("ブロック")
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -1373,6 +1433,20 @@ private fun PreviewDuplicateDownloadDialogInProgress() {
             onCancel = {},
             onDismiss = {},
             onOpenFile = {},
+        )
+    }
+}
+
+@Preview(name = "CameraPermissionDialog")
+@Composable
+private fun PreviewCameraPermissionDialog() {
+    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+        CameraPermissionDialog(
+            host = "www.example.com",
+            onAllow = {},
+            onAllowOnce = {},
+            onDeny = {},
+            onDismiss = {},
         )
     }
 }
