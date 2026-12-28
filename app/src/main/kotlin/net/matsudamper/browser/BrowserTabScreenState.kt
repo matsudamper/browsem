@@ -1,6 +1,5 @@
 package net.matsudamper.browser
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -37,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
@@ -284,6 +284,9 @@ internal class BrowserTabScreenState(
     val webShareFilesState = WebShareFilesState(coroutineScope)
 
     val sitePermissionDialogState = SitePermissionDialogState(pageCallbacks)
+
+    // 前のページの要求への応答が次のページの許可にならないよう、ページ単位でまとめて中断する
+    private val pagePermissionRequests = SupervisorJob(coroutineScope.coroutineContext[Job])
 
     val downloadState = TabDownloadState(
         coroutineScope = coroutineScope,
@@ -1093,6 +1096,8 @@ internal class BrowserTabScreenState(
         browserTab.faviconBitmap = null
         webAppManifestJson = null
         isFullPageLoadPending = true
+        pagePermissionRequests.cancelChildren()
+        sitePermissionDialogState.resetForNewPage()
     }
 
     override fun onPageStop(success: Boolean) {
@@ -1382,20 +1387,37 @@ internal class BrowserTabScreenState(
             onReject()
             return
         }
-        coroutineScope.launch {
-            // OS の権限要求の前に、サイトごとのマイク許可を確認する
-            if (Manifest.permission.RECORD_AUDIO in perms) {
-                val host = extractSiteHost(currentPageUrl)
-                if (host == null || !sitePermissionDialogState.resolveMicrophonePermission(host)) {
-                    onReject()
+        val mediaPermissions = MediaCapturePermission.entries.filter { it.androidPermission in perms }
+        // Gecko の要求を未解決のまま残さないよう、結果は必ず一度返す
+        val completed = AtomicBoolean(false)
+        val job = coroutineScope.launch(pagePermissionRequests) {
+            // サイトの許可は後続の onMediaPermissionRequest で確認する。Gecko はここでの拒否に関わらず
+            // メディア要求へ進むため、ここでも確認すると同じ要求でダイアログが二重に表示される。
+            // ブロック済みのサイトのために OS の権限を要求しないよう、サイト設定の参照だけ行う
+            val host = extractSiteHost(currentPageUrl)
+            if (host != null && mediaPermissions.isNotEmpty()) {
+                sitePermissionDialogState.recordRequested(host, mediaPermissions)
+                if (sitePermissionDialogState.isAnyBlocked(host, mediaPermissions)) {
+                    if (completed.compareAndSet(false, true)) onReject()
                     return@launch
                 }
             }
-            runCatching {
+            val granted = runCatching {
                 onRequestAndroidPermissions(perms)
-            }.onSuccess { granted ->
-                if (perms.all { it in granted }) onGrant() else onReject()
-            }.onFailure {
+            }.getOrNull()
+            if (granted != null) {
+                val missingPermissions = mediaPermissions.filterNot { it.androidPermission in granted }
+                if (missingPermissions.isNotEmpty()) {
+                    sitePermissionDialogState.showMissingAppPermissions(missingPermissions)
+                }
+            }
+            if (completed.compareAndSet(false, true)) {
+                if (granted != null && perms.all { it in granted }) onGrant() else onReject()
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            // ページの移動などで中断された場合は拒否として完了させる
+            if (cause != null && completed.compareAndSet(false, true)) {
                 onReject()
             }
         }
@@ -1407,18 +1429,19 @@ internal class BrowserTabScreenState(
         hasAudio: Boolean,
         onResult: (grantedVideo: VideoSourceCandidate?, grantAudio: Boolean) -> Unit,
     ) {
-        // Gecko の MediaCallback を未解決のまま残さないよう、onResult は必ず一度呼ぶ
+        val requestedPermissions = buildList {
+            if (videoSources.isNotEmpty()) add(MediaCapturePermission.Camera)
+            if (hasAudio) add(MediaCapturePermission.Microphone)
+        }
+        // Gecko の要求を未解決のまま残さないよう、onResult は必ず一度呼ぶ
         val completed = AtomicBoolean(false)
-        val job = coroutineScope.launch {
+        val job = coroutineScope.launch(pagePermissionRequests) {
             val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
-            // OS 権限が許可済みの場合は onAndroidPermissionsRequest を経由しないため、
-            // ここでもサイトごとのマイク許可を確認する（未設定ならダイアログを表示する）
-            val grantAudio = hasAudio &&
-                host != null &&
-                sitePermissionDialogState.resolveMicrophonePermission(host)
-            val grantedVideo = selectVideoSource(host = host, videoSources = videoSources)
+            // カメラとマイクの同時要求は片方でも欠けると Gecko が全体を拒否するため、まとめて可否を決める
+            val granted = host != null && resolveMediaCapturePermissions(host, requestedPermissions)
+            val grantedVideo = if (granted) selectVideoSource(host, videoSources) else null
             if (completed.compareAndSet(false, true)) {
-                onResult(grantedVideo, grantAudio)
+                onResult(grantedVideo, hasAudio && granted)
             }
         }
         job.invokeOnCompletion { cause ->
@@ -1430,22 +1453,34 @@ internal class BrowserTabScreenState(
     }
 
     private suspend fun selectVideoSource(
-        host: String?,
+        host: String,
         videoSources: List<VideoSourceCandidate>,
     ): VideoSourceCandidate? {
         val siteRequestedSource = videoSources.firstOrNull()
-        val hasCamera = videoSources.any { it.cameraId != null }
-        return if (host == null || !hasCamera) {
-            siteRequestedSource
-        } else {
-            pageCallbacks.onCameraRequested(host)
-            when (val selection = pageCallbacks.findCameraSelection(host)) {
-                SiteCameraSelection.Auto -> siteRequestedSource
+        return when (val selection = pageCallbacks.findCameraSelection(host)) {
+            SiteCameraSelection.Auto -> siteRequestedSource
 
-                is SiteCameraSelection.Specific ->
-                    videoSources.firstOrNull { it.cameraId == selection.cameraId } ?: siteRequestedSource
-            }
+            is SiteCameraSelection.Specific ->
+                videoSources.firstOrNull { it.cameraId == selection.cameraId } ?: siteRequestedSource
         }
+    }
+
+    private suspend fun resolveMediaCapturePermissions(
+        host: String,
+        permissions: List<MediaCapturePermission>,
+    ): Boolean {
+        if (sitePermissionDialogState.isAnyBlocked(host, permissions)) return false
+        val missingPermissions = permissions.filterNot { it.isGrantedToApp(context) }
+        if (missingPermissions.isNotEmpty()) {
+            sitePermissionDialogState.showMissingAppPermissions(missingPermissions)
+            return false
+        }
+        return permissions.all { sitePermissionDialogState.resolveMediaCapturePermission(host, it) }
+    }
+
+    fun openAppPermissionSettings() {
+        sitePermissionDialogState.dismissMissingAppPermissions()
+        openAppSettings(context)
     }
 
     override fun onGeolocationPermissionRequest(

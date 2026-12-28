@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SiteGeolocationState
@@ -20,6 +21,7 @@ import net.matsudamper.browser.data.download.DownloadRecord
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillCoordinator
 import net.matsudamper.browser.feature.addressautofill.AddressAutofillDelegate
+import net.matsudamper.browser.feature.bitwardenrequest.BitwardenRequestWebExtension
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
 import net.matsudamper.browser.feature.findinpage.FindInPageWebExtension
 import net.matsudamper.browser.feature.forminputautofill.FormInputAutofillCoordinator
@@ -146,6 +148,13 @@ internal data class GeckoBrowserTabUiState(
 
         fun onStopTranslation(restoreOriginal: Boolean)
 
+        /** 要求があったことを記録し、「サイトの設定」画面にカメラの項目を表示できるようにする */
+        suspend fun onCameraPermissionRequested(host: String)
+
+        suspend fun findCameraPermission(host: String): SitePermissionState
+
+        suspend fun onSaveCameraPermission(host: String, state: SitePermissionState)
+
         /** 要求があったことを記録し、「サイトの設定」画面にマイクの項目を表示できるようにする */
         suspend fun onMicrophonePermissionRequested(host: String)
 
@@ -161,9 +170,6 @@ internal data class GeckoBrowserTabUiState(
         suspend fun onSaveAutoplayPermission(host: String, state: SitePermissionState)
 
         suspend fun findGeolocationState(host: String): SiteGeolocationState
-
-        /** 要求があったことを記録し、「サイトの設定」画面にカメラの項目を表示できるようにする */
-        suspend fun onCameraRequested(host: String)
 
         suspend fun findCameraSelection(host: String): SiteCameraSelection
 
@@ -214,6 +220,9 @@ internal data class GeckoBrowserTabUiState(
 
         fun onExtensionActionPopupChanged(popup: WebExtensionActionController.PopupRequest?)
 
+        /** @param requestId ログイン情報を受け取る画面へ渡す、要求の識別子 */
+        fun onBitwardenCredentialRequested(requestId: String)
+
         fun onDevToolsFocusedInputChanged(focusedInput: DevToolsWebExtension.FocusedInputInfo?)
 
         fun onBackgroundPlaybackStopped()
@@ -243,6 +252,8 @@ internal class BrowserTabPageServices(
     val devToolsWebExtension: DevToolsWebExtension,
     val networkLogWebExtension: NetworkLogWebExtension,
     val pageTranslationWebExtension: PageTranslationWebExtension,
+    val bitwardenRequestWebExtension: BitwardenRequestWebExtension,
+    val bitwardenRequestStore: BitwardenRequestStore,
 )
 
 /**
@@ -333,6 +344,9 @@ private class PageCallbacksImpl(
         services.findInPageWebExtension.registerSession(session, listener::onRegexFindResult)
         services.twitterShareWebExtension.registerSession(session, listener::onTwitterShareRequested)
         services.webShareFilesWebExtension.registerSession(session, listener::onWebShareFilesRequested)
+        services.bitwardenRequestWebExtension.registerSession(session) { request ->
+            listener.onBitwardenCredentialRequested(services.bitwardenRequestStore.put(request))
+        }
         // これを設定しないと拡張機能がタブごとに出すアイコン・ポップアップを受け取れない
         services.webExtensionActionController.registerSession(session, listener::onExtensionActionPopupChanged)
         services.devToolsWebExtension.registerSession(session, listener::onDevToolsFocusedInputChanged)
@@ -354,6 +368,7 @@ private class PageCallbacksImpl(
         services.findInPageWebExtension.unregisterSession(session)
         services.twitterShareWebExtension.unregisterSession(session)
         services.webShareFilesWebExtension.unregisterSession(session)
+        services.bitwardenRequestWebExtension.unregisterSession(session)
         services.webExtensionActionController.unregisterSession(session)
         services.devToolsWebExtension.unregisterSession(session)
         services.networkLogWebExtension.unregisterSession(session)
@@ -503,6 +518,18 @@ private class PageCallbacksImpl(
         services.pageTranslationWebExtension.stopTranslation(session, restoreOriginal = restoreOriginal)
     }
 
+    override suspend fun onCameraPermissionRequested(host: String) {
+        services.siteSettingsRepository.markCameraPermissionRequested(host)
+    }
+
+    override suspend fun findCameraPermission(host: String): SitePermissionState {
+        return services.siteSettingsRepository.getCameraPermission(host)
+    }
+
+    override suspend fun onSaveCameraPermission(host: String, state: SitePermissionState) {
+        services.siteSettingsRepository.setCameraPermission(host = host, state = state)
+    }
+
     override suspend fun onMicrophonePermissionRequested(host: String) {
         services.siteSettingsRepository.markMicrophonePermissionRequested(host)
     }
@@ -529,10 +556,6 @@ private class PageCallbacksImpl(
 
     override suspend fun findGeolocationState(host: String): SiteGeolocationState {
         return services.siteSettingsRepository.getGeolocationState(host)
-    }
-
-    override suspend fun onCameraRequested(host: String) {
-        services.siteSettingsRepository.markCameraRequested(host)
     }
 
     override suspend fun findCameraSelection(host: String): SiteCameraSelection {

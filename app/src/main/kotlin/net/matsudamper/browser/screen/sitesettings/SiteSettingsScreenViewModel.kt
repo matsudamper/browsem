@@ -7,13 +7,16 @@ import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
+import net.matsudamper.browser.MediaCapturePermission
 import net.matsudamper.browser.TabSecurityInfo
 import net.matsudamper.browser.awaitGecko
 import net.matsudamper.browser.data.SiteCameraSelection
@@ -36,6 +39,7 @@ internal class SiteSettingsScreenViewModel(
     private val formInputRepository: FormInputRepository,
     private val geckoRuntime: GeckoRuntime,
     private val publicSuffixList: PublicSuffixList,
+    private val isGrantedToApp: (MediaCapturePermission) -> Boolean,
     securityInfo: TabSecurityInfo?,
 ) : ViewModel() {
 
@@ -46,12 +50,22 @@ internal class SiteSettingsScreenViewModel(
         fun onRequestLocationPermission()
 
         fun navigateToSavedFormInputs()
+
+        fun openAppSettings()
     }
 
     // 権限要求の多重発行を防ぐ in-flight フラグ
     private var isLocationPermissionRequestInFlight = false
 
+    private val missingAppPermissions = MutableStateFlow(findMissingAppPermissions())
+
     private val callbacks = object : SiteSettingsScreenUiState.Callbacks {
+        override fun setCameraPermission(state: SitePermissionState) {
+            viewModelScope.launch {
+                siteSettingsRepository.setCameraPermission(host, state)
+            }
+        }
+
         override fun setMicrophonePermission(state: SitePermissionState) {
             viewModelScope.launch {
                 siteSettingsRepository.setMicrophonePermission(host, state)
@@ -88,6 +102,14 @@ internal class SiteSettingsScreenViewModel(
             eventHandler.trySend { it.navigateToSavedFormInputs() }
         }
 
+        override fun openAppSettings() {
+            eventHandler.trySend { it.openAppSettings() }
+        }
+
+        override fun refreshAppPermissions() {
+            missingAppPermissions.value = findMissingAppPermissions()
+        }
+
         override fun setGeolocationState(state: SiteGeolocationState) {
             // 実際の位置情報は OS の位置情報権限が必要なため、ここでは保存せず権限要求を行い、
             // 許可された場合のみ onLocationPermissionResult で保存する
@@ -118,8 +140,9 @@ internal class SiteSettingsScreenViewModel(
         SiteSettingsScreenUiState(
             callbacks = callbacks,
             host = host,
-            microphonePermission = null,
+            cameraPermission = null,
             cameraOptions = listOf(),
+            microphonePermission = null,
             geolocationState = null,
             autoplayPermission = null,
             tlsCertificate = createTlsCertificateUiState(securityInfo),
@@ -136,24 +159,36 @@ internal class SiteSettingsScreenViewModel(
             }
         }
         viewModelScope.launch {
-            siteSettingsRepository.requestedMicrophonePermission(host).collectLatest { permission ->
-                uiStateFlow.update { it.copy(microphonePermission = permission) }
+            observeDevicePermission(
+                permission = MediaCapturePermission.Camera,
+                siteState = siteSettingsRepository.requestedCameraPermission(host),
+            ).collectLatest { permission ->
+                uiStateFlow.update { it.copy(cameraPermission = permission) }
             }
         }
         viewModelScope.launch {
             val cameraDevices = cameraDeviceRepository.getCameraDevices()
             if (cameraDevices.size >= 2) {
-                siteSettingsRepository.requestedCameraSelection(host).collectLatest { selection ->
-                    uiStateFlow.update {
-                        it.copy(
-                            cameraOptions = if (selection == null) {
-                                listOf()
-                            } else {
-                                createCameraOptions(cameraDevices = cameraDevices, selection = selection)
-                            },
-                        )
+                combine(
+                    siteSettingsRepository.requestedCameraSelection(host),
+                    missingAppPermissions,
+                ) { selection, missing ->
+                    if (selection == null || MediaCapturePermission.Camera in missing) {
+                        listOf()
+                    } else {
+                        createCameraOptions(cameraDevices = cameraDevices, selection = selection)
                     }
+                }.collectLatest { options ->
+                    uiStateFlow.update { it.copy(cameraOptions = options) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            observeDevicePermission(
+                permission = MediaCapturePermission.Microphone,
+                siteState = siteSettingsRepository.requestedMicrophonePermission(host),
+            ).collectLatest { permission ->
+                uiStateFlow.update { it.copy(microphonePermission = permission) }
             }
         }
         viewModelScope.launch {
@@ -167,6 +202,23 @@ internal class SiteSettingsScreenViewModel(
             }
         }
     }.asStateFlow()
+
+    private fun findMissingAppPermissions(): Set<MediaCapturePermission> {
+        return MediaCapturePermission.entries.filterNot(isGrantedToApp).toSet()
+    }
+
+    private fun observeDevicePermission(
+        permission: MediaCapturePermission,
+        siteState: Flow<SitePermissionState?>,
+    ): Flow<SiteSettingsScreenUiState.DevicePermission?> {
+        return combine(siteState, missingAppPermissions) { state, missing ->
+            when {
+                state == null -> null
+                permission in missing -> SiteSettingsScreenUiState.DevicePermission.MissingAppPermission
+                else -> SiteSettingsScreenUiState.DevicePermission.Selectable(state)
+            }
+        }
+    }
 
     private fun createCameraOptions(
         cameraDevices: List<CameraDevice>,

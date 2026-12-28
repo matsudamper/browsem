@@ -12,8 +12,9 @@ internal data class SiteSettingsEntity(
     val geolocationRequested: Boolean,
     val autoplay: Int,
     val autoplayRequested: Boolean,
-    val cameraId: String?,
+    val camera: Int,
     val cameraRequested: Boolean,
+    val cameraId: String?,
 )
 
 @Entity(tableName = "site_settings_migration")

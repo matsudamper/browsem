@@ -35,8 +35,8 @@ internal interface SiteSettingsDao {
     @Query(
         "INSERT OR IGNORE INTO site_settings " +
             "(host, microphone, microphoneRequested, geolocation, geolocationRequested, autoplay, autoplayRequested, " +
-            "cameraRequested) " +
-            "VALUES (:host, 0, 0, 0, 0, 0, 0, 0)",
+            "camera, cameraRequested) " +
+            "VALUES (:host, 0, 0, 0, 0, 0, 0, 0, 0)",
     )
     suspend fun ensureHost(host: String)
 
@@ -45,6 +45,15 @@ internal interface SiteSettingsDao {
 
     @Query("UPDATE site_settings SET microphoneRequested = 1 WHERE host = :host")
     suspend fun markMicrophonePermissionRequested(host: String)
+
+    @Query("UPDATE site_settings SET camera = :state WHERE host = :host")
+    suspend fun updateCameraPermission(host: String, state: Int)
+
+    @Query("UPDATE site_settings SET cameraRequested = 1 WHERE host = :host")
+    suspend fun markCameraPermissionRequested(host: String)
+
+    @Query("UPDATE site_settings SET cameraId = :cameraId WHERE host = :host")
+    suspend fun updateCameraId(host: String, cameraId: String?)
 
     @Query("UPDATE site_settings SET autoplay = :state WHERE host = :host")
     suspend fun updateAutoplayPermission(host: String, state: Int)
@@ -57,10 +66,4 @@ internal interface SiteSettingsDao {
 
     @Query("UPDATE site_settings SET geolocationRequested = 1 WHERE host = :host")
     suspend fun markGeolocationRequested(host: String)
-
-    @Query("UPDATE site_settings SET cameraId = :cameraId WHERE host = :host")
-    suspend fun updateCameraId(host: String, cameraId: String?)
-
-    @Query("UPDATE site_settings SET cameraRequested = 1 WHERE host = :host")
-    suspend fun markCameraRequested(host: String)
 }

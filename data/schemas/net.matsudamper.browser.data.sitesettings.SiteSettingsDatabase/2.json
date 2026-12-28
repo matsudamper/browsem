@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "b58d7e89da75873008e8d88f92c01817",
+    "identityHash": "69fa3f1be6a0359db602dd23c72472b2",
     "entities": [
       {
         "tableName": "site_settings",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`host` TEXT NOT NULL, `microphone` INTEGER NOT NULL, `microphoneRequested` INTEGER NOT NULL, `geolocation` INTEGER NOT NULL, `geolocationRequested` INTEGER NOT NULL, `autoplay` INTEGER NOT NULL, `autoplayRequested` INTEGER NOT NULL, `cameraId` TEXT, `cameraRequested` INTEGER NOT NULL, PRIMARY KEY(`host`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`host` TEXT NOT NULL, `microphone` INTEGER NOT NULL, `microphoneRequested` INTEGER NOT NULL, `geolocation` INTEGER NOT NULL, `geolocationRequested` INTEGER NOT NULL, `autoplay` INTEGER NOT NULL, `autoplayRequested` INTEGER NOT NULL, `camera` INTEGER NOT NULL, `cameraRequested` INTEGER NOT NULL, PRIMARY KEY(`host`))",
         "fields": [
           {
             "fieldPath": "host",
@@ -51,9 +51,10 @@
             "notNull": true
           },
           {
-            "fieldPath": "cameraId",
-            "columnName": "cameraId",
-            "affinity": "TEXT"
+            "fieldPath": "camera",
+            "columnName": "camera",
+            "affinity": "INTEGER",
+            "notNull": true
           },
           {
             "fieldPath": "cameraRequested",
@@ -90,7 +91,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b58d7e89da75873008e8d88f92c01817')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '69fa3f1be6a0359db602dd23c72472b2')"
     ]
   }
 }
