@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -1272,6 +1273,10 @@ internal fun GeckoBrowserTab(
                 onSearchCommit = {},
             )
         } else {
+            val cameraControlState by state.cameraControlState.collectAsState()
+            val cameraControl = cameraControlState?.let { cameraState ->
+                state.createCameraControlUiState(cameraState)
+            }
             if (customTabMode || webAppMode) {
                 val moveTabToProfile = onMoveTabToProfile
                 CustomTabToolbar(
@@ -1322,6 +1327,7 @@ internal fun GeckoBrowserTab(
                     onPageZoomIn = state::pageZoomIn,
                     onPageZoomOut = state::pageZoomOut,
                     onResetPageZoom = state::resetPageZoom,
+                    cameraControl = cameraControl,
                     showCloseButton = customTabMode,
                     showHome = webAppMode,
                     profileSwitcher = if (customTabMode) profileSwitcher else null,
@@ -1434,6 +1440,7 @@ internal fun GeckoBrowserTab(
                     onPageZoomIn = state::pageZoomIn,
                     onPageZoomOut = state::pageZoomOut,
                     onResetPageZoom = state::resetPageZoom,
+                    cameraControl = cameraControl,
                     extensionActions = state.extensionActions,
                     extensionActionScrollState = state.extensionActionScrollState,
                     onExtensionActionMove = state::onExtensionActionMove,

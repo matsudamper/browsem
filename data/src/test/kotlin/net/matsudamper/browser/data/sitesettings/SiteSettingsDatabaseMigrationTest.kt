@@ -52,6 +52,31 @@ class SiteSettingsDatabaseMigrationTest {
         }
     }
 
+    /** v2→v3: 使用するカメラの追加。既存のカメラ権限が保持され、カメラは未選択になる */
+    @Test
+    fun migrate2To3() {
+        helper.createDatabase(TEST_DB, 2).apply {
+            execSQL(
+                "INSERT INTO site_settings " +
+                    "(host, microphone, microphoneRequested, geolocation, geolocationRequested, " +
+                    "autoplay, autoplayRequested, camera, cameraRequested) " +
+                    "VALUES ('www.example.com', 0, 0, 0, 0, 0, 0, 1, 1)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 3, true, *SiteSettingsDatabase.ALL_MIGRATIONS)
+
+        db.query(
+            "SELECT camera, cameraRequested, cameraId FROM site_settings WHERE host = 'www.example.com'",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+            assertEquals(1, cursor.getInt(1))
+            assertTrue(cursor.isNull(2))
+        }
+    }
+
     companion object {
         private const val TEST_DB = "migration-test-site-settings"
     }

@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.koin.compiler)
     alias(libs.plugins.paparazzi)
     id("detekt-compose-convention")
+    id("gecko-camera-hooks-convention")
     id("instrumentation-failures-report-convention")
 }
 

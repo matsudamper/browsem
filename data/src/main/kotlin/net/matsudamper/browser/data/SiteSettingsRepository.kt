@@ -260,6 +260,7 @@ class SiteSettingsRepository(context: Context) {
                             autoplayRequested = permissions.autoplayRequested,
                             camera = SitePermissionState.SITE_PERMISSION_ASK.toStoredValue(),
                             cameraRequested = false,
+                            cameraId = null,
                         )
                     }
                     database.withTransaction {

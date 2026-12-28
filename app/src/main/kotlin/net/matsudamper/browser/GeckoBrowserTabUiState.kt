@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
+import net.matsudamper.browser.camera.CameraControlState
+import net.matsudamper.browser.camera.GeckoCameraController
 import net.matsudamper.browser.data.SettingsRepository
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SitePermissionState
@@ -170,6 +172,12 @@ internal data class GeckoBrowserTabUiState(
 
         suspend fun findGeolocationState(host: String): SiteGeolocationState
 
+        val cameraControlState: StateFlow<CameraControlState?>
+
+        fun onSelectCameraMagnification(magnification: Float)
+
+        fun onSwitchCameraFacing()
+
         suspend fun findDuplicateDownloads(url: String): List<DownloadRecord>
 
         fun onEnqueueDownload(url: String, referrerUrl: String, coroutineScope: CoroutineScope)
@@ -230,6 +238,7 @@ internal data class GeckoBrowserTabUiState(
 internal class BrowserTabPageServices(
     val geckoDownloadManager: GeckoDownloadManager,
     val siteSettingsRepository: SiteSettingsRepository,
+    val geckoCameraController: GeckoCameraController,
     val settingsRepository: SettingsRepository,
     val crashLogRepository: CrashLogRepository,
     val webAppShortcutManager: WebAppShortcutManager,
@@ -553,6 +562,16 @@ private class PageCallbacksImpl(
 
     override suspend fun findGeolocationState(host: String): SiteGeolocationState {
         return services.siteSettingsRepository.getGeolocationState(host)
+    }
+
+    override val cameraControlState: StateFlow<CameraControlState?> = services.geckoCameraController.state
+
+    override fun onSelectCameraMagnification(magnification: Float) {
+        services.geckoCameraController.selectMagnification(magnification)
+    }
+
+    override fun onSwitchCameraFacing() {
+        services.geckoCameraController.switchFacing()
     }
 
     override suspend fun findDuplicateDownloads(url: String): List<DownloadRecord> {

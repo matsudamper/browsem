@@ -33,6 +33,7 @@ import net.matsudamper.browser.WebExtensionActionController
 import net.matsudamper.browser.bitwardenrequest.BitwardenRequestScreenParams
 import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
 import net.matsudamper.browser.bitwardenrequest.BitwardenRequestViewModel
+import net.matsudamper.browser.camera.GeckoCameraController
 import net.matsudamper.browser.data.BackupRepository
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.ProfileRepositoryImpl
@@ -125,6 +126,12 @@ internal fun settingsRepository(context: Context): SettingsRepository = Settings
 
 @Single
 internal fun siteSettingsRepository(context: Context): SiteSettingsRepository = SiteSettingsRepository(context)
+
+@Single
+internal fun geckoCameraController(
+    context: Context,
+    applicationCoroutineScope: CoroutineScope,
+): GeckoCameraController = GeckoCameraController(context = context, mainScope = applicationCoroutineScope)
 
 @Single
 internal fun tabRepository(context: Context): TabRepository = TabRepository(context)
@@ -384,6 +391,7 @@ internal fun webAuthnCompatStartup(
 internal fun browserTabPageServices(
     geckoDownloadManager: GeckoDownloadManager,
     siteSettingsRepository: SiteSettingsRepository,
+    geckoCameraController: GeckoCameraController,
     settingsRepository: SettingsRepository,
     crashLogRepository: CrashLogRepository,
     webAppShortcutManager: WebAppShortcutManager,
@@ -409,6 +417,7 @@ internal fun browserTabPageServices(
     return BrowserTabPageServices(
         geckoDownloadManager = geckoDownloadManager,
         siteSettingsRepository = siteSettingsRepository,
+        geckoCameraController = geckoCameraController,
         settingsRepository = settingsRepository,
         crashLogRepository = crashLogRepository,
         webAppShortcutManager = webAppShortcutManager,
