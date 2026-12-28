@@ -15,11 +15,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * @param magnifications 選べるレンズの倍率。小さい順に並ぶ
- * @param selectedMagnification 使用中のカメラが [magnifications] に無い場合は null
  */
 data class CameraControlState(
     val magnifications: List<Float>,
-    val selectedMagnification: Float?,
+    val selectedMagnification: Float,
     val canSwitchFacing: Boolean,
 )
 
@@ -37,7 +36,7 @@ class GeckoCameraController(
         val cameraSpecs: List<CameraSpec>,
         var facing: CameraSpec.Facing,
         var steps: List<CameraLensStep>,
-        var selectedStep: CameraLensStep?,
+        var selectedStep: CameraLensStep,
         var isSwitching: Boolean,
     )
 
@@ -97,14 +96,15 @@ class GeckoCameraController(
             cameraSpecs = cameraSpecs,
             facing = cameraSpec.facing,
             steps = steps,
-            selectedStep = steps.firstOrNull { it.cameraId == camera.cameraId && it.zoomRatio == camera.zoomRatio },
+            selectedStep = steps.firstOrNull { it.cameraId == camera.cameraId && it.zoomRatio == camera.zoomRatio }
+                ?: steps.first { it.magnification == 1f },
             isSwitching = false,
         )
     }
 
     private fun applySelectedStep(usage: Usage) {
+        if (usage.isSwitching) return
         val step = usage.selectedStep
-        if (usage.isSwitching || step == null) return
         if (step.cameraId == usage.camera.cameraId) {
             GeckoCameraCapture.setZoomRatio(camera = usage.camera, zoomRatio = step.zoomRatio)
         } else {
@@ -131,7 +131,7 @@ class GeckoCameraController(
         mutableState.value = usage?.let { usage ->
             CameraControlState(
                 magnifications = usage.steps.map { it.magnification },
-                selectedMagnification = usage.selectedStep?.magnification,
+                selectedMagnification = usage.selectedStep.magnification,
                 canSwitchFacing = usage.cameraSpecs.any { it.facing == usage.facing.opposite() },
             )
         }

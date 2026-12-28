@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -1274,6 +1273,10 @@ internal fun GeckoBrowserTab(
                 onSearchCommit = {},
             )
         } else {
+            val cameraControlState by state.cameraControlState.collectAsState()
+            val cameraControl = cameraControlState?.let { cameraState ->
+                state.createCameraControlUiState(cameraState)
+            }
             if (customTabMode || webAppMode) {
                 val moveTabToProfile = onMoveTabToProfile
                 CustomTabToolbar(
@@ -1324,6 +1327,7 @@ internal fun GeckoBrowserTab(
                     onPageZoomIn = state::pageZoomIn,
                     onPageZoomOut = state::pageZoomOut,
                     onResetPageZoom = state::resetPageZoom,
+                    cameraControl = cameraControl,
                     showCloseButton = customTabMode,
                     showHome = webAppMode,
                     profileSwitcher = if (customTabMode) profileSwitcher else null,
@@ -1436,6 +1440,7 @@ internal fun GeckoBrowserTab(
                     onPageZoomIn = state::pageZoomIn,
                     onPageZoomOut = state::pageZoomOut,
                     onResetPageZoom = state::resetPageZoom,
+                    cameraControl = cameraControl,
                     extensionActions = state.extensionActions,
                     extensionActionScrollState = state.extensionActionScrollState,
                     onExtensionActionMove = state::onExtensionActionMove,
@@ -1555,20 +1560,6 @@ internal fun GeckoBrowserTab(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .imeAboveNavigationBarsPadding(),
-                )
-            }
-
-            val cameraControlState by state.cameraControlState.collectAsState()
-            val cameraControlUiState = cameraControlState?.let { cameraState ->
-                state.createCameraControlUiState(cameraState)
-            }
-            if (cameraControlUiState != null) {
-                CameraControlOverlay(
-                    uiState = cameraControlUiState,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(16.dp),
                 )
             }
         }

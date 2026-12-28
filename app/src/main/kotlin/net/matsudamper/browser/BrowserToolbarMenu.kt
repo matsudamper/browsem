@@ -156,6 +156,7 @@ internal fun ToolbarMenu(
     onPageZoomIn: () -> Unit,
     onPageZoomOut: () -> Unit,
     onResetPageZoom: () -> Unit,
+    cameraControl: CameraControlUiState?,
     isPageLoading: Boolean,
     onStopLoading: () -> Unit,
     extensionActions: List<WebExtensionActionController.ActionUiState>,
@@ -214,6 +215,7 @@ internal fun ToolbarMenu(
             onPageZoomIn = onPageZoomIn,
             onPageZoomOut = onPageZoomOut,
             onResetPageZoom = onResetPageZoom,
+            cameraControl = cameraControl,
             extensionActions = extensionActions,
             extensionActionScrollState = extensionActionScrollState,
             onExtensionActionMove = onExtensionActionMove,
@@ -284,6 +286,7 @@ private fun ToolbarMenuContent(
     onPageZoomIn: () -> Unit,
     onPageZoomOut: () -> Unit,
     onResetPageZoom: () -> Unit,
+    cameraControl: CameraControlUiState?,
     extensionActions: List<WebExtensionActionController.ActionUiState>,
     extensionActionScrollState: ScrollState?,
     onExtensionActionMove: (fromIndex: Int, toIndex: Int) -> Unit,
@@ -531,6 +534,10 @@ private fun ToolbarMenuContent(
                     )
                 }
             }
+        }
+        if (cameraControl != null) {
+            HorizontalDivider()
+            CameraControlMenuRow(uiState = cameraControl)
         }
         if (profileSwitcher != null && currentTabProfileId != null && onMoveTabToProfile != null) {
             HorizontalDivider()
@@ -791,6 +798,7 @@ private fun ToolbarMenuContentPreview(
     onOpenDownloads: (() -> Unit)?,
     onOpenDevTools: (() -> Unit)?,
     profileSwitcher: ProfileSwitcherUiState? = PreviewProfileSwitcherUiStateForMenu,
+    cameraControl: CameraControlUiState? = null,
 ) {
     ToolbarMenuContent(
         onDismissRequest = {},
@@ -818,6 +826,7 @@ private fun ToolbarMenuContentPreview(
         onPageZoomIn = {},
         onPageZoomOut = {},
         onResetPageZoom = {},
+        cameraControl = cameraControl,
         extensionActions = extensionActions,
         extensionActionScrollState = extensionActionScrollState,
         onExtensionActionMove = { _, _ -> },
@@ -928,6 +937,7 @@ private fun PreviewToolbarMenuCustomTab() {
                 onPageZoomIn = {},
                 onPageZoomOut = {},
                 onResetPageZoom = {},
+                cameraControl = null,
                 extensionActions = listOf(),
                 extensionActionScrollState = null,
                 onExtensionActionMove = { _, _ -> },
@@ -1064,6 +1074,40 @@ private fun PreviewToolbarMenuContentLoading() {
     }
 }
 
+@Preview(name = "ToolbarMenuCameraLight")
+@Preview(name = "ToolbarMenuCameraDark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PreviewToolbarMenuContentCamera() {
+    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+        Surface(modifier = Modifier.width(280.dp)) {
+            ToolbarMenuContentPreview(
+                isPageLoading = false,
+                onStopLoading = {},
+                showInstallExtensionItem = false,
+                extensionActions = listOf(),
+                extensionActionScrollState = null,
+                showOpenSettings = true,
+                showAddToHomeScreen = true,
+                onOpenInBrowser = null,
+                onOpenDownloads = {},
+                onOpenDevTools = {},
+                cameraControl = CameraControlUiState(
+                    magnificationLabel = "0.6×",
+                    magnificationVisible = true,
+                    zoomOutButtonEnabled = false,
+                    zoomInButtonEnabled = true,
+                    switchFacingButtonVisible = true,
+                    callbacks = object : CameraControlUiState.Callbacks {
+                        override fun onClickZoomOut() = Unit
+                        override fun onClickZoomIn() = Unit
+                        override fun onClickSwitchFacing() = Unit
+                    },
+                ),
+            )
+        }
+    }
+}
+
 sealed interface BrowserToolbarMenuTestTags {
     val id: String
     val testTag get() = "${BrowserToolbarMenuTestTags::class.java.name}#$id"
@@ -1073,6 +1117,15 @@ sealed interface BrowserToolbarMenuTestTags {
     }
     object ZoomPercentButton : BrowserToolbarMenuTestTags {
         override val id = "zoom_percent_button"
+    }
+    object CameraSwitchFacingButton : BrowserToolbarMenuTestTags {
+        override val id = "camera_switch_facing_button"
+    }
+    object CameraZoomOutButton : BrowserToolbarMenuTestTags {
+        override val id = "camera_zoom_out_button"
+    }
+    object CameraZoomInButton : BrowserToolbarMenuTestTags {
+        override val id = "camera_zoom_in_button"
     }
     object RefreshButton : BrowserToolbarMenuTestTags {
         override val id = "refresh_button"

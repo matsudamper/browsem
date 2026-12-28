@@ -344,6 +344,7 @@ private fun PreviewCustomTabOpaqueShell() {
                 onPageZoomIn = {},
                 onPageZoomOut = {},
                 onResetPageZoom = {},
+                cameraControl = null,
                 profileSwitcher = null,
                 currentTabProfileId = null,
                 onMoveTabToProfile = null,
