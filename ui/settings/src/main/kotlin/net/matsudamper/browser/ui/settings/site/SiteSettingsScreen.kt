@@ -29,8 +29,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -283,9 +285,7 @@ fun SiteSettingsScreen(
             Spacer(Modifier.height(12.dp))
 
             if (uiState.cameraOptions.isNotEmpty()) {
-                SettingSection(title = "使用するカメラ") {
-                    CameraSelection(options = uiState.cameraOptions)
-                }
+                CameraSelectionSection(options = uiState.cameraOptions)
                 Spacer(Modifier.height(12.dp))
             }
 
@@ -441,10 +441,23 @@ private fun DevicePermissionContent(
 }
 
 @Composable
-private fun CameraSelection(
+private fun CameraSelectionSection(
     options: List<SiteSettingsScreenUiState.CameraOption>,
 ) {
-    Column {
+    var showInfoDialog by remember { mutableStateOf(false) }
+    SettingSection(
+        title = "使用するカメラ",
+        titleTrailing = {
+            IconButton(onClick = { showInfoDialog = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_info),
+                    contentDescription = "使用するカメラの説明",
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    ) {
         Column(Modifier.selectableGroup()) {
             options.forEach { option ->
                 SettingsRadioOption(
@@ -454,12 +467,29 @@ private fun CameraSelection(
                 )
             }
         }
-        Text(
-            text = "サイトが必須で指定するカメラがある場合は、サイトの指定を優先します",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
+    if (showInfoDialog) {
+        CameraSelectionInfoDialog(onDismiss = { showInfoDialog = false })
+    }
+}
+
+@Composable
+private fun CameraSelectionInfoDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("使用するカメラ") },
+        text = {
+            Text(
+                "「自動」では、サイトが指定したカメラを使います。\n\n" +
+                    "カメラを選んでも、サイトが使えるカメラを限定している場合は、サイトの指定を優先します。",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("閉じる")
+            }
+        },
+    )
 }
 
 /** 証明書のラベルと値の1行分を表示する */
@@ -499,10 +529,10 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
 }
 
 private val previewCameraOptions = listOf(
-    "自動（サイトの指定に従う）",
-    "背面カメラ 1（24mm相当）",
-    "前面カメラ（26mm相当）",
-    "背面カメラ 2（13mm相当）",
+    "自動",
+    "背面 1（24mm相当）",
+    "背面 2（13mm相当）",
+    "前面（26mm相当）",
 ).mapIndexed { index, label ->
     SiteSettingsScreenUiState.CameraOption(
         label = label,
@@ -568,6 +598,14 @@ private fun SiteSettingsScreenPreview() {
             ),
             onBack = {},
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun CameraSelectionInfoDialogPreview() {
+    BrowserTheme(darkTheme = false) {
+        CameraSelectionInfoDialog(onDismiss = {})
     }
 }
 
