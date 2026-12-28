@@ -67,6 +67,7 @@ import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
 import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
 import net.matsudamper.browser.feature.webauthncompat.WebAuthnCompatWebExtension
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
+import net.matsudamper.browser.isGrantedToApp
 import net.matsudamper.browser.screen.addresses.AddressEditScreenViewModel
 import net.matsudamper.browser.screen.addresses.AddressesScreenViewModel
 import net.matsudamper.browser.screen.backup.BackupProgressViewModel
@@ -520,6 +521,7 @@ internal fun siteSettingsListScreenViewModel(
 @KoinViewModel
 internal fun siteSettingsScreenViewModel(
     @InjectedParam params: SiteSettingsScreenParams,
+    context: Context,
     siteSettingsRepository: SiteSettingsRepository,
     formInputRepository: FormInputRepository,
     geckoRuntime: GeckoRuntime,
@@ -532,6 +534,7 @@ internal fun siteSettingsScreenViewModel(
         formInputRepository = formInputRepository,
         geckoRuntime = geckoRuntime,
         publicSuffixList = publicSuffixList,
+        isGrantedToApp = { it.isGrantedToApp(context) },
         securityInfo = params.securityInfo,
     )
 }

@@ -191,7 +191,7 @@ fun createGeckoSessionDelegateBundle(
                     callback.reject()
                     return
                 }
-                // マイクの可否はサイトごとの設定に基づいて UI 層で判断する
+                // カメラ・マイクの可否はサイトごとの設定に基づいて UI 層で判断する
                 callbacks.onMediaPermissionRequest(
                     uri = uri,
                     hasVideo = videoSource != null,

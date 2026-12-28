@@ -147,6 +147,13 @@ internal data class GeckoBrowserTabUiState(
 
         fun onStopTranslation(restoreOriginal: Boolean)
 
+        /** 要求があったことを記録し、「サイトの設定」画面にカメラの項目を表示できるようにする */
+        suspend fun onCameraPermissionRequested(host: String)
+
+        suspend fun findCameraPermission(host: String): SitePermissionState
+
+        suspend fun onSaveCameraPermission(host: String, state: SitePermissionState)
+
         /** 要求があったことを記録し、「サイトの設定」画面にマイクの項目を表示できるようにする */
         suspend fun onMicrophonePermissionRequested(host: String)
 
@@ -506,6 +513,18 @@ private class PageCallbacksImpl(
 
     override fun onStopTranslation(restoreOriginal: Boolean) {
         services.pageTranslationWebExtension.stopTranslation(session, restoreOriginal = restoreOriginal)
+    }
+
+    override suspend fun onCameraPermissionRequested(host: String) {
+        services.siteSettingsRepository.markCameraPermissionRequested(host)
+    }
+
+    override suspend fun findCameraPermission(host: String): SitePermissionState {
+        return services.siteSettingsRepository.getCameraPermission(host)
+    }
+
+    override suspend fun onSaveCameraPermission(host: String, state: SitePermissionState) {
+        services.siteSettingsRepository.setCameraPermission(host = host, state = state)
     }
 
     override suspend fun onMicrophonePermissionRequested(host: String) {

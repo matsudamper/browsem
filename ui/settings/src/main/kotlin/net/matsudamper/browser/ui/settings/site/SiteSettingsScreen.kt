@@ -159,9 +159,10 @@ fun SiteSettingsScreen(
             // 要求が無い場合もタイトル付きセクション内に空メッセージを表示して見た目を揃える
             SettingSection(title = "サイトが要求した権限") {
                 val hasGeolocation = uiState.geolocationState != null
-                val hasMicrophone = uiState.microphonePermission != null
+                val cameraPermission = uiState.cameraPermission
+                val microphonePermission = uiState.microphonePermission
                 val hasAutoplay = uiState.autoplayPermission != null
-                if (!hasGeolocation && !hasMicrophone && !hasAutoplay) {
+                if (!hasGeolocation && cameraPermission == null && microphonePermission == null && !hasAutoplay) {
                     Text(
                         text = "このサイトが要求した権限はありません",
                         style = MaterialTheme.typography.bodyMedium,
@@ -205,47 +206,40 @@ fun SiteSettingsScreen(
                             }
                         }
                     }
-                    if (hasMicrophone) {
+                    if (cameraPermission != null) {
                         if (hasGeolocation) {
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        PermissionGroup(
+                            title = "カメラ",
+                            iconRes = R.drawable.ic_photo_camera,
+                        ) {
+                            DevicePermissionContent(
+                                permission = cameraPermission,
+                                missingAppPermissionMessage = "アプリにカメラの権限がないため使用できません。設定の「権限」から許可してください。",
+                                onSelect = uiState.callbacks::setCameraPermission,
+                                onOpenAppSettings = uiState.callbacks::openAppSettings,
+                            )
+                        }
+                    }
+                    if (microphonePermission != null) {
+                        if (hasGeolocation || cameraPermission != null) {
                             Spacer(Modifier.height(12.dp))
                         }
                         PermissionGroup(
                             title = "マイク",
                             iconRes = R.drawable.ic_mic,
                         ) {
-                            Column(Modifier.selectableGroup()) {
-                                SettingsRadioOption(
-                                    label = "確認する",
-                                    selected = uiState.microphonePermission == SitePermissionState.SITE_PERMISSION_ASK,
-                                    onClick = {
-                                        uiState.callbacks.setMicrophonePermission(
-                                            SitePermissionState.SITE_PERMISSION_ASK,
-                                        )
-                                    },
-                                )
-                                SettingsRadioOption(
-                                    label = "許可",
-                                    selected = uiState.microphonePermission == SitePermissionState.SITE_PERMISSION_ALLOW,
-                                    onClick = {
-                                        uiState.callbacks.setMicrophonePermission(
-                                            SitePermissionState.SITE_PERMISSION_ALLOW,
-                                        )
-                                    },
-                                )
-                                SettingsRadioOption(
-                                    label = "ブロック",
-                                    selected = uiState.microphonePermission == SitePermissionState.SITE_PERMISSION_DENY,
-                                    onClick = {
-                                        uiState.callbacks.setMicrophonePermission(
-                                            SitePermissionState.SITE_PERMISSION_DENY,
-                                        )
-                                    },
-                                )
-                            }
+                            DevicePermissionContent(
+                                permission = microphonePermission,
+                                missingAppPermissionMessage = "アプリにマイクの権限がないため使用できません。設定の「権限」から許可してください。",
+                                onSelect = uiState.callbacks::setMicrophonePermission,
+                                onOpenAppSettings = uiState.callbacks::openAppSettings,
+                            )
                         }
                     }
                     if (hasAutoplay) {
-                        if (hasGeolocation || hasMicrophone) {
+                        if (hasGeolocation || cameraPermission != null || microphonePermission != null) {
                             Spacer(Modifier.height(12.dp))
                         }
                         PermissionGroup(
@@ -392,6 +386,53 @@ private fun PermissionGroup(
     }
 }
 
+@Composable
+private fun DevicePermissionContent(
+    permission: SiteSettingsScreenUiState.DevicePermission,
+    missingAppPermissionMessage: String,
+    onSelect: (SitePermissionState) -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    when (permission) {
+        is SiteSettingsScreenUiState.DevicePermission.Selectable -> {
+            Column(Modifier.selectableGroup()) {
+                SettingsRadioOption(
+                    label = "確認する",
+                    selected = permission.state == SitePermissionState.SITE_PERMISSION_ASK,
+                    onClick = { onSelect(SitePermissionState.SITE_PERMISSION_ASK) },
+                )
+                SettingsRadioOption(
+                    label = "許可",
+                    selected = permission.state == SitePermissionState.SITE_PERMISSION_ALLOW,
+                    onClick = { onSelect(SitePermissionState.SITE_PERMISSION_ALLOW) },
+                )
+                SettingsRadioOption(
+                    label = "ブロック",
+                    selected = permission.state == SitePermissionState.SITE_PERMISSION_DENY,
+                    onClick = { onSelect(SitePermissionState.SITE_PERMISSION_DENY) },
+                )
+            }
+        }
+
+        SiteSettingsScreenUiState.DevicePermission.MissingAppPermission -> {
+            Column {
+                Text(
+                    text = missingAppPermissionMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                TextButton(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("設定を開く")
+                }
+            }
+        }
+    }
+}
+
 /** 証明書のラベルと値の1行分を表示する */
 @Composable
 private fun CertificateInfoRow(
@@ -414,6 +455,7 @@ private fun CertificateInfoRow(
 }
 
 private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
+    override fun setCameraPermission(state: SitePermissionState) = Unit
     override fun setMicrophonePermission(state: SitePermissionState) = Unit
     override fun setGeolocationState(state: SiteGeolocationState) = Unit
     override fun setAutoplayPermission(state: SitePermissionState) = Unit
@@ -422,10 +464,12 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
     override fun dismissClearDataConfirm() = Unit
     override fun consumeClearDataResultMessage() = Unit
     override fun openSavedFormInputs() = Unit
+    override fun openAppSettings() = Unit
+    override fun refreshAppPermissions() = Unit
     override fun onLocationPermissionResult(granted: Boolean) = Unit
 }
 
-// 証明書・位置情報・マイク・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する
+// 証明書・位置情報・カメラ・マイク・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する
 @Preview(showBackground = true)
 @Composable
 private fun SiteSettingsScreenWithFormInputPreview() {
@@ -434,6 +478,7 @@ private fun SiteSettingsScreenWithFormInputPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -455,7 +500,12 @@ private fun SiteSettingsScreenPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
-                microphonePermission = SitePermissionState.SITE_PERMISSION_ASK,
+                cameraPermission = SiteSettingsScreenUiState.DevicePermission.Selectable(
+                    SitePermissionState.SITE_PERMISSION_ALLOW,
+                ),
+                microphonePermission = SiteSettingsScreenUiState.DevicePermission.Selectable(
+                    SitePermissionState.SITE_PERMISSION_ASK,
+                ),
                 geolocationState = SiteGeolocationState.SITE_GEOLOCATION_MOCK,
                 autoplayPermission = SitePermissionState.SITE_PERMISSION_DENY,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Available(
@@ -483,10 +533,34 @@ private fun SiteSettingsScreenGeolocationOnlyPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = SiteGeolocationState.SITE_GEOLOCATION_DENY,
                 autoplayPermission = null,
                 tlsCertificate = SiteSettingsScreenUiState.TlsCertificate.Insecure,
+                clearDataConfirmDialog = null,
+                clearDataResultMessage = null,
+                savedFormInputPathCount = 0,
+            ),
+            onBack = {},
+        )
+    }
+}
+
+/** アプリ自体に OS の権限が無い場合の表示を確認する */
+@Preview(showBackground = true)
+@Composable
+private fun SiteSettingsScreenMissingAppPermissionPreview() {
+    BrowserTheme(darkTheme = false) {
+        SiteSettingsScreen(
+            uiState = SiteSettingsScreenUiState(
+                callbacks = previewCallbacks,
+                host = "www.example.com",
+                cameraPermission = SiteSettingsScreenUiState.DevicePermission.MissingAppPermission,
+                microphonePermission = SiteSettingsScreenUiState.DevicePermission.MissingAppPermission,
+                geolocationState = null,
+                autoplayPermission = null,
+                tlsCertificate = null,
                 clearDataConfirmDialog = null,
                 clearDataResultMessage = null,
                 savedFormInputPathCount = 0,
@@ -505,6 +579,7 @@ private fun SiteSettingsScreenAutoplayOnlyPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = SitePermissionState.SITE_PERMISSION_ASK,
@@ -527,6 +602,7 @@ private fun SiteSettingsScreenShortContentPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "a.test",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -549,6 +625,7 @@ private fun SiteSettingsScreenLandscapePreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "a.test",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -570,6 +647,7 @@ private fun SiteSettingsScreenNoRequestedPermissionPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -623,6 +701,7 @@ private fun SiteSettingsScreenClearCookieConfirmPreview() {
             uiState = SiteSettingsScreenUiState(
                 callbacks = previewCallbacks,
                 host = "www.example.com",
+                cameraPermission = null,
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
