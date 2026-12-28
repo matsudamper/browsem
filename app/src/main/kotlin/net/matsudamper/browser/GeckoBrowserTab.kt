@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.matsudamper.browser.bitwardenrequest.BitwardenRequestActivity
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
 import net.matsudamper.browser.data.TranslationProvider
@@ -963,6 +964,14 @@ internal fun GeckoBrowserTab(
 
                 override fun onExtensionActionPopupChanged(popup: WebExtensionActionController.PopupRequest?) {
                     state.extensionActionPopup = popup
+                }
+
+                override fun onBitwardenCredentialRequested(requestId: String) {
+                    context.startActivity(BitwardenRequestActivity.createIntent(context, requestId))
+                }
+
+                override fun onBitwardenLoginFieldNotFound() {
+                    Toast.makeText(context, "ログイン情報の入力欄が見つかりませんでした", Toast.LENGTH_SHORT).show()
                 }
 
                 override fun onDevToolsFocusedInputChanged(
