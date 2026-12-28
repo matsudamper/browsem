@@ -4,9 +4,11 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CaptureRequest
 import android.os.Handler
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.webrtc.CameraVideoCapturer
 
 /**
@@ -22,8 +24,15 @@ object GeckoCameraCapture {
 
     internal class ActiveCamera(
         val capturer: CameraVideoCapturer,
-        val initialCameraId: String,
-    )
+        cameraId: String,
+    ) {
+        @Volatile
+        var cameraId: String = cameraId
+            internal set
+
+        @Volatile
+        internal var zoomRatio: Float = DEFAULT_ZOOM_RATIO
+    }
 
     private class RepeatingCapture(
         val session: CameraCaptureSession,
@@ -32,21 +41,15 @@ object GeckoCameraCapture {
         val handler: Handler,
     )
 
-    private val mutableActiveCamera = MutableStateFlow<ActiveCamera?>(null)
-    internal val activeCamera: StateFlow<ActiveCamera?> = mutableActiveCamera.asStateFlow()
+    private val mutableActiveCameras = MutableStateFlow<List<ActiveCamera>>(listOf())
+    internal val activeCameras: StateFlow<List<ActiveCamera>> = mutableActiveCameras.asStateFlow()
 
     private val latestRequestBuilder = ThreadLocal<CaptureRequest.Builder>()
-
-    @Volatile
-    private var repeatingCapture: RepeatingCapture? = null
-
-    @Volatile
-    private var zoomRatio = DEFAULT_ZOOM_RATIO
+    private val repeatingCaptures = ConcurrentHashMap<String, RepeatingCapture>()
 
     @JvmStatic
     fun buildCaptureRequest(builder: CaptureRequest.Builder): CaptureRequest {
         latestRequestBuilder.set(builder)
-        builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio)
         return builder.build()
     }
 
@@ -59,59 +62,67 @@ object GeckoCameraCapture {
     ): Int {
         val builder = latestRequestBuilder.get()
         latestRequestBuilder.remove()
-        repeatingCapture = if (builder != null) {
-            RepeatingCapture(
-                session = session,
-                requestBuilder = builder,
-                callback = callback,
-                handler = handler,
-            )
-        } else {
-            null
-        }
-        return session.setRepeatingRequest(request, callback, handler)
+        if (builder == null) return session.setRepeatingRequest(request, callback, handler)
+
+        val cameraId = session.device.id
+        repeatingCaptures[cameraId] = RepeatingCapture(
+            session = session,
+            requestBuilder = builder,
+            callback = callback,
+            handler = handler,
+        )
+        val zoomRatio = mutableActiveCameras.value.firstOrNull { it.cameraId == cameraId }?.zoomRatio
+            ?: DEFAULT_ZOOM_RATIO
+        builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio)
+        return session.setRepeatingRequest(builder.build(), callback, handler)
     }
 
     @JvmStatic
     fun onCapturerStarted(capturer: CameraVideoCapturer?, cameraId: String, success: Boolean) {
-        // カメラを切り替えた後にも、最初に開いたカメラの ID のまま呼ばれる
-        if (!success || capturer == null || mutableActiveCamera.value?.capturer === capturer) return
+        if (!success || capturer == null) return
         // Camera1 で動く端末はズームを指定できない
-        if (repeatingCapture == null) return
-        mutableActiveCamera.value = ActiveCamera(capturer = capturer, initialCameraId = cameraId)
+        if (!repeatingCaptures.containsKey(cameraId)) return
+        mutableActiveCameras.update { cameras ->
+            // カメラを切り替えた後にも、最初に開いたカメラの ID のまま呼ばれる
+            if (cameras.any { it.capturer === capturer }) {
+                cameras
+            } else {
+                cameras + ActiveCamera(capturer = capturer, cameraId = cameraId)
+            }
+        }
     }
 
     @JvmStatic
     fun onCapturerStopped(capturer: CameraVideoCapturer?) {
-        if (mutableActiveCamera.value?.capturer !== capturer) return
-        mutableActiveCamera.value = null
-        repeatingCapture = null
-        zoomRatio = DEFAULT_ZOOM_RATIO
+        val camera = mutableActiveCameras.value.firstOrNull { it.capturer === capturer } ?: return
+        repeatingCaptures.remove(camera.cameraId)
+        mutableActiveCameras.update { cameras -> cameras.filterNot { it === camera } }
     }
 
-    internal fun setZoomRatio(ratio: Float) {
-        zoomRatio = ratio
-        val capture = repeatingCapture ?: return
+    internal fun setZoomRatio(camera: ActiveCamera, zoomRatio: Float) {
+        camera.zoomRatio = zoomRatio
+        val capture = repeatingCaptures[camera.cameraId] ?: return
         capture.handler.post {
-            if (repeatingCapture !== capture) return@post
+            if (repeatingCaptures[camera.cameraId] !== capture) return@post
             runCatching {
-                capture.requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio)
+                capture.requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, camera.zoomRatio)
                 capture.session.setRepeatingRequest(
                     capture.requestBuilder.build(),
                     capture.callback,
                     capture.handler,
                 )
-            }.onFailure { Log.w(TAG, "ズームを変更できませんでした: ratio=$ratio", it) }
+            }.onFailure { Log.w(TAG, "倍率を変更できませんでした: ratio=$zoomRatio", it) }
         }
     }
 
     internal fun switchCamera(
         camera: ActiveCamera,
-        target: CameraZoomPlan.Target,
+        step: CameraLensStep,
         onFinished: (success: Boolean) -> Unit,
     ) {
-        zoomRatio = target.zoomRatio
-        repeatingCapture = null
+        repeatingCaptures.remove(camera.cameraId)
+        camera.cameraId = step.cameraId
+        camera.zoomRatio = step.zoomRatio
         camera.capturer.switchCamera(
             object : CameraVideoCapturer.CameraSwitchHandler {
                 override fun onCameraSwitchDone(isFrontCamera: Boolean) {
@@ -123,7 +134,7 @@ object GeckoCameraCapture {
                     onFinished(false)
                 }
             },
-            target.cameraId,
+            step.cameraId,
         )
     }
 }

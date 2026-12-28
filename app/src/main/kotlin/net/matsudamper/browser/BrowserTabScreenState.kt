@@ -335,7 +335,7 @@ internal class BrowserTabScreenState(
 
     val cameraControlState get() = pageCallbacks.cameraControlState
 
-    /** @return このページがカメラを使用していない場合は null */
+    /** @return このページがカメラを使用していない場合や、選べるものが無い場合は null */
     fun createCameraControlUiState(cameraState: CameraControlState): CameraControlUiState? {
         return if (isCameraRecording) {
             createCameraControlUiState(state = cameraState, pageCallbacks = pageCallbacks)

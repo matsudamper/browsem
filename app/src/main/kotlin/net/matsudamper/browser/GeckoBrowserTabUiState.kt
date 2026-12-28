@@ -174,7 +174,7 @@ internal data class GeckoBrowserTabUiState(
 
         val cameraControlState: StateFlow<CameraControlState?>
 
-        fun onChangeCameraZoom(zoom: Float)
+        fun onSelectCameraMagnification(magnification: Float)
 
         fun onSwitchCameraFacing()
 
@@ -566,8 +566,8 @@ private class PageCallbacksImpl(
 
     override val cameraControlState: StateFlow<CameraControlState?> = services.geckoCameraController.state
 
-    override fun onChangeCameraZoom(zoom: Float) {
-        services.geckoCameraController.setZoom(zoom)
+    override fun onSelectCameraMagnification(magnification: Float) {
+        services.geckoCameraController.selectMagnification(magnification)
     }
 
     override fun onSwitchCameraFacing() {

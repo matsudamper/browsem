@@ -8,19 +8,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 倍率と向き。どのレンズを使うかは倍率から決まる */
+/**
+ * @param magnifications 選べるレンズの倍率。小さい順に並ぶ
+ * @param selectedMagnification 使用中のカメラが [magnifications] に無い場合は null
+ */
 data class CameraControlState(
-    val zoom: Float,
-    val minZoom: Float,
-    val maxZoom: Float,
+    val magnifications: List<Float>,
+    val selectedMagnification: Float?,
     val canSwitchFacing: Boolean,
 )
 
 /**
- * ページが使用中のカメラのズームと向きを変える。メインスレッドから使う。
+ * ページが使用中のカメラの倍率と向きを変える。メインスレッドから使う。
  *
  * @param mainScope メインスレッドで動く、プロセスと同じ寿命のスコープ
  */
@@ -30,11 +34,10 @@ class GeckoCameraController(
 ) {
     private class Usage(
         val camera: GeckoCameraCapture.ActiveCamera,
-        val cameras: List<ZoomCamera>,
-        var facing: ZoomCamera.Facing,
-        var plan: CameraZoomPlan,
-        var cameraId: String,
-        var zoom: Float,
+        val cameraSpecs: List<CameraSpec>,
+        var facing: CameraSpec.Facing,
+        var steps: List<CameraLensStep>,
+        var selectedStep: CameraLensStep?,
         var isSwitching: Boolean,
     )
 
@@ -43,79 +46,80 @@ class GeckoCameraController(
 
     private val mutableState = MutableStateFlow<CameraControlState?>(null)
 
-    /** カメラを使用していない間は null */
+    /** 操作できるカメラが無い間は null */
     val state: StateFlow<CameraControlState?> = mutableState.asStateFlow()
 
     init {
         mainScope.launch {
-            GeckoCameraCapture.activeCamera.collectLatest { camera ->
-                usage = null
-                publishState()
-                if (camera != null) {
-                    val cameras = withContext(Dispatchers.Default) { cameraManager.findZoomCameras() }
-                    usage = createUsage(camera = camera, cameras = cameras)
+            GeckoCameraCapture.activeCameras
+                .map { cameras -> cameras.lastOrNull() }
+                .distinctUntilChanged()
+                .collectLatest { camera ->
+                    usage = null
                     publishState()
+                    if (camera != null) {
+                        val cameraSpecs = withContext(Dispatchers.Default) { cameraManager.findCameraSpecs() }
+                        usage = createUsage(camera = camera, cameraSpecs = cameraSpecs)
+                        publishState()
+                    }
                 }
-            }
         }
     }
 
-    fun setZoom(zoom: Float) {
+    fun selectMagnification(magnification: Float) {
         val usage = usage ?: return
-        usage.zoom = zoom.coerceIn(usage.plan.minZoom, usage.plan.maxZoom)
+        usage.selectedStep = usage.steps.firstOrNull { it.magnification == magnification } ?: return
         publishState()
-        applyTarget(usage)
+        applySelectedStep(usage)
     }
 
     fun switchFacing() {
         val usage = usage ?: return
         val facing = usage.facing.opposite()
-        val facingCameras = usage.cameras.filter { it.facing == facing }
-        if (facingCameras.isEmpty()) return
+        val steps = createCameraLensSteps(usage.cameraSpecs.filter { it.facing == facing })
+        if (steps.isEmpty()) return
         usage.facing = facing
-        usage.plan = CameraZoomPlan(facingCameras)
-        usage.zoom = 1f
+        usage.steps = steps
+        usage.selectedStep = steps.first { it.magnification == 1f }
         publishState()
-        applyTarget(usage)
+        applySelectedStep(usage)
     }
 
     private fun createUsage(
         camera: GeckoCameraCapture.ActiveCamera,
-        cameras: List<ZoomCamera>,
+        cameraSpecs: List<CameraSpec>,
     ): Usage? {
-        val initialCamera = cameras.firstOrNull { it.id == camera.initialCameraId } ?: return null
-        val plan = CameraZoomPlan(cameras.filter { it.facing == initialCamera.facing })
+        val cameraSpec = cameraSpecs.firstOrNull { it.id == camera.cameraId } ?: return null
+        val steps = createCameraLensSteps(cameraSpecs.filter { it.facing == cameraSpec.facing })
         return Usage(
             camera = camera,
-            cameras = cameras,
-            facing = initialCamera.facing,
-            plan = plan,
-            cameraId = initialCamera.id,
-            zoom = plan.initialZoom(initialCamera.id),
+            cameraSpecs = cameraSpecs,
+            facing = cameraSpec.facing,
+            steps = steps,
+            selectedStep = steps.firstOrNull { it.cameraId == camera.cameraId && it.zoomRatio == camera.zoomRatio },
             isSwitching = false,
         )
     }
 
-    private fun applyTarget(usage: Usage) {
-        if (usage.isSwitching) return
-        val target = usage.plan.resolve(usage.zoom)
-        if (target.cameraId == usage.cameraId) {
-            GeckoCameraCapture.setZoomRatio(target.zoomRatio)
+    private fun applySelectedStep(usage: Usage) {
+        val step = usage.selectedStep
+        if (usage.isSwitching || step == null) return
+        if (step.cameraId == usage.camera.cameraId) {
+            GeckoCameraCapture.setZoomRatio(camera = usage.camera, zoomRatio = step.zoomRatio)
         } else {
             usage.isSwitching = true
-            GeckoCameraCapture.switchCamera(camera = usage.camera, target = target) { success ->
-                mainScope.launch { onSwitchFinished(usage = usage, target = target, success = success) }
+            GeckoCameraCapture.switchCamera(camera = usage.camera, step = step) { success ->
+                mainScope.launch { onSwitchFinished(usage = usage, success = success) }
             }
         }
     }
 
-    private fun onSwitchFinished(usage: Usage, target: CameraZoomPlan.Target, success: Boolean) {
+    private fun onSwitchFinished(usage: Usage, success: Boolean) {
         if (this.usage !== usage) return
         usage.isSwitching = false
         if (success) {
-            usage.cameraId = target.cameraId
-            // 切り替えている間に変わった倍率や向きを反映する
-            applyTarget(usage)
+            // 切り替えている間に選び直された倍率や向きを反映する
+            applySelectedStep(usage)
         } else {
             this.usage = null
             publishState()
@@ -125,10 +129,9 @@ class GeckoCameraController(
     private fun publishState() {
         mutableState.value = usage?.let { usage ->
             CameraControlState(
-                zoom = usage.zoom,
-                minZoom = usage.plan.minZoom,
-                maxZoom = usage.plan.maxZoom,
-                canSwitchFacing = usage.cameras.any { it.facing == usage.facing.opposite() },
+                magnifications = usage.steps.map { it.magnification },
+                selectedMagnification = usage.selectedStep?.magnification,
+                canSwitchFacing = usage.cameraSpecs.any { it.facing == usage.facing.opposite() },
             )
         }
     }

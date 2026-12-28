@@ -1,13 +1,15 @@
 package net.matsudamper.browser
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,52 +22,62 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import kotlin.math.exp
-import kotlin.math.ln
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import net.matsudamper.browser.camera.CameraControlState
 import net.matsudamper.browser.resources.R as ResourcesR
 import net.matsudamper.browser.ui.common.BrowserTheme
 
-/**
- * @param zoomPosition 倍率の対数。どの倍率でも同じ操作量で同じ割合だけ拡大するように、対数で扱う
- */
 @Stable
 internal data class CameraControlUiState(
-    val zoomLabel: String,
-    val zoomPosition: Float,
-    val zoomPositionRange: ClosedFloatingPointRange<Float>,
-    val zoomSliderEnabled: Boolean,
+    val lensButtons: List<LensButton>,
     val switchFacingButtonVisible: Boolean,
     val callbacks: Callbacks,
 ) {
+    @Stable
+    data class LensButton(
+        val label: String,
+        val selected: Boolean,
+        val listener: Listener,
+    ) {
+        interface Listener {
+            fun onClick()
+        }
+    }
+
     interface Callbacks {
-        fun onZoomPositionChange(position: Float)
         fun onClickSwitchFacing()
     }
 }
 
+/** @return 選べるレンズも向きも無い場合は null */
 internal fun createCameraControlUiState(
     state: CameraControlState,
     pageCallbacks: GeckoBrowserTabUiState.PageCallbacks,
-): CameraControlUiState {
+): CameraControlUiState? {
+    if (state.magnifications.size < 2 && !state.canSwitchFacing) return null
     return CameraControlUiState(
-        zoomLabel = String.format(Locale.ROOT, "%.1f×", state.zoom),
-        zoomPosition = ln(state.zoom),
-        zoomPositionRange = ln(state.minZoom)..ln(state.maxZoom),
-        zoomSliderEnabled = state.minZoom < state.maxZoom,
+        lensButtons = state.magnifications.map { magnification ->
+            CameraControlUiState.LensButton(
+                label = formatMagnification(magnification),
+                selected = magnification == state.selectedMagnification,
+                listener = object : CameraControlUiState.LensButton.Listener {
+                    override fun onClick() {
+                        pageCallbacks.onSelectCameraMagnification(magnification)
+                    }
+                },
+            )
+        },
         switchFacingButtonVisible = state.canSwitchFacing,
         callbacks = object : CameraControlUiState.Callbacks {
-            override fun onZoomPositionChange(position: Float) {
-                pageCallbacks.onChangeCameraZoom(exp(position))
-            }
-
             override fun onClickSwitchFacing() {
                 pageCallbacks.onSwitchCameraFacing()
             }
@@ -73,16 +85,26 @@ internal fun createCameraControlUiState(
     )
 }
 
+/** 焦点距離から求めた 2.9 倍のような値を、カメラアプリと同じ「3×」の表記に揃える */
+internal fun formatMagnification(magnification: Float): String {
+    val rounded = magnification.roundToInt()
+    return if (rounded >= 1 && abs(magnification - rounded) <= rounded * 0.05f) {
+        "$rounded×"
+    } else {
+        String.format(Locale.ROOT, "%.1f×", magnification)
+    }
+}
+
 internal enum class CameraControlTestTags {
-    ZoomButton,
-    ZoomSlider,
+    OpenButton,
+    CloseButton,
     SwitchFacingButton,
     ;
 
     val testTag: String get() = "${CameraControlTestTags::class.java.name}#$name"
 }
 
-/** ページの操作を邪魔しないよう、普段は倍率だけを表示し、押したときに操作部を開く */
+/** ページの操作を邪魔しないよう、押すまではボタンを 1 つだけ表示する */
 @Composable
 internal fun CameraControlOverlay(
     uiState: CameraControlUiState,
@@ -92,7 +114,7 @@ internal fun CameraControlOverlay(
     CameraControl(
         uiState = uiState,
         expanded = expanded,
-        onClickZoom = { expanded = !expanded },
+        onExpandedChange = { expanded = it },
         modifier = modifier,
     )
 }
@@ -101,7 +123,7 @@ internal fun CameraControlOverlay(
 private fun CameraControl(
     uiState: CameraControlUiState,
     expanded: Boolean,
-    onClickZoom: () -> Unit,
+    onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -110,46 +132,80 @@ private fun CameraControl(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (expanded) {
+        if (expanded) {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (uiState.switchFacingButtonVisible) {
-                    IconButton(
+                    CameraControlIconButton(
+                        iconRes = ResourcesR.drawable.ic_flip_camera_android_24dp,
+                        contentDescription = "前面と背面を切り替える",
                         onClick = uiState.callbacks::onClickSwitchFacing,
-                        modifier = Modifier
-                            .testTag(CameraControlTestTags.SwitchFacingButton.testTag)
-                            .focusProperties { canFocus = false },
-                    ) {
-                        Icon(
-                            painter = painterResource(ResourcesR.drawable.ic_flip_camera_android_24dp),
-                            contentDescription = "前面と背面を切り替える",
-                        )
+                        modifier = Modifier.testTag(CameraControlTestTags.SwitchFacingButton.testTag),
+                    )
+                }
+                Row(Modifier.selectableGroup()) {
+                    uiState.lensButtons.forEach { button ->
+                        LensButton(button)
                     }
                 }
-                Slider(
-                    value = uiState.zoomPosition,
-                    onValueChange = uiState.callbacks::onZoomPositionChange,
-                    valueRange = uiState.zoomPositionRange,
-                    enabled = uiState.zoomSliderEnabled,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 280.dp)
-                        .padding(horizontal = 8.dp)
-                        .testTag(CameraControlTestTags.ZoomSlider.testTag)
-                        .semantics { contentDescription = "ズーム" },
+                CameraControlIconButton(
+                    iconRes = ResourcesR.drawable.close_24dp,
+                    contentDescription = "閉じる",
+                    onClick = { onExpandedChange(false) },
+                    modifier = Modifier.testTag(CameraControlTestTags.CloseButton.testTag),
                 )
             }
-            TextButton(
-                onClick = onClickZoom,
-                modifier = Modifier
-                    .testTag(CameraControlTestTags.ZoomButton.testTag)
-                    .focusProperties { canFocus = false },
-            ) {
-                Text(uiState.zoomLabel)
-            }
+        } else {
+            CameraControlIconButton(
+                iconRes = ResourcesR.drawable.ic_photo_camera_24dp,
+                contentDescription = "カメラを切り替える",
+                onClick = { onExpandedChange(true) },
+                modifier = Modifier.testTag(CameraControlTestTags.OpenButton.testTag),
+            )
         }
+    }
+}
+
+@Composable
+private fun CameraControlIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        // Gecko の入力フォーカスを奪わない
+        modifier = modifier.focusProperties { canFocus = false },
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+        )
+    }
+}
+
+@Composable
+private fun LensButton(button: CameraControlUiState.LensButton) {
+    TextButton(
+        onClick = button.listener::onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { selected = button.selected }
+            .focusProperties { canFocus = false },
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (button.selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+            contentColor = if (button.selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ),
+    ) {
+        Text(button.label)
     }
 }
 
@@ -157,13 +213,17 @@ private fun CameraControl(
 @Composable
 private fun CameraControlPreview() {
     val uiState = CameraControlUiState(
-        zoomLabel = "1.0×",
-        zoomPosition = 0f,
-        zoomPositionRange = ln(0.6f)..ln(10f),
-        zoomSliderEnabled = true,
+        lensButtons = listOf("0.6×", "1×", "3×").map { label ->
+            CameraControlUiState.LensButton(
+                label = label,
+                selected = label == "1×",
+                listener = object : CameraControlUiState.LensButton.Listener {
+                    override fun onClick() = Unit
+                },
+            )
+        },
         switchFacingButtonVisible = true,
         callbacks = object : CameraControlUiState.Callbacks {
-            override fun onZoomPositionChange(position: Float) = Unit
             override fun onClickSwitchFacing() = Unit
         },
     )
@@ -172,14 +232,16 @@ private fun CameraControlPreview() {
             CameraControl(
                 uiState = uiState,
                 expanded = false,
-                onClickZoom = {},
+                onExpandedChange = {},
                 modifier = Modifier.align(Alignment.TopEnd),
             )
             CameraControl(
                 uiState = uiState,
                 expanded = true,
-                onClickZoom = {},
-                modifier = Modifier.padding(top = 72.dp),
+                onExpandedChange = {},
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 72.dp),
             )
         }
     }
