@@ -57,6 +57,12 @@ internal class SiteSettingsScreenViewModel(
     // 権限要求の多重発行を防ぐ in-flight フラグ
     private var isLocationPermissionRequestInFlight = false
 
+    private val cameraFacingDisplayOrder = listOf(
+        CameraDevice.Facing.Back,
+        CameraDevice.Facing.Front,
+        CameraDevice.Facing.External,
+    )
+
     private val missingAppPermissions = MutableStateFlow(findMissingAppPermissions())
 
     private val callbacks = object : SiteSettingsScreenUiState.Callbacks {
@@ -231,12 +237,12 @@ internal class SiteSettingsScreenViewModel(
         return buildList {
             add(
                 createCameraOption(
-                    label = "自動（サイトの指定に従う）",
+                    label = "自動",
                     selected = selectedDevice == null,
                     selection = SiteCameraSelection.Auto,
                 ),
             )
-            cameraDevices.forEach { device ->
+            cameraDevices.sortedBy { cameraFacingDisplayOrder.indexOf(it.facing) }.forEach { device ->
                 add(
                     createCameraOption(
                         label = cameraLabel(device = device, cameraDevices = cameraDevices),
@@ -268,9 +274,9 @@ internal class SiteSettingsScreenViewModel(
 
     private fun cameraLabel(device: CameraDevice, cameraDevices: List<CameraDevice>): String {
         val facingName = when (device.facing) {
-            CameraDevice.Facing.Front -> "前面カメラ"
-            CameraDevice.Facing.Back -> "背面カメラ"
-            CameraDevice.Facing.External -> "外部カメラ"
+            CameraDevice.Facing.Front -> "前面"
+            CameraDevice.Facing.Back -> "背面"
+            CameraDevice.Facing.External -> "外部"
         }
         val sameFacingDevices = cameraDevices.filter { it.facing == device.facing }
         val number = if (sameFacingDevices.size >= 2) " ${sameFacingDevices.indexOf(device) + 1}" else ""
