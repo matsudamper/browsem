@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.webrtc.CameraVideoCapturer
+import org.webrtc.CapturerObserver
 
 /**
  * GeckoView 内の libwebrtc が開いているカメラを操作する窓口。
@@ -23,6 +24,7 @@ object GeckoCameraCapture {
     private const val DEFAULT_ZOOM_RATIO = 1f
 
     internal class ActiveCamera(
+        val capturerObserver: CapturerObserver,
         val capturer: CameraVideoCapturer,
         cameraId: String,
     ) {
@@ -78,7 +80,12 @@ object GeckoCameraCapture {
     }
 
     @JvmStatic
-    fun onCapturerStarted(capturer: CameraVideoCapturer?, cameraId: String, success: Boolean) {
+    fun onCapturerStarted(
+        capturerObserver: CapturerObserver,
+        capturer: CameraVideoCapturer?,
+        cameraId: String,
+        success: Boolean,
+    ) {
         if (!success || capturer == null) return
         // Camera1 で動く端末はズームを指定できない
         if (!repeatingCaptures.containsKey(cameraId)) return
@@ -87,7 +94,11 @@ object GeckoCameraCapture {
             if (cameras.any { it.capturer === capturer }) {
                 cameras
             } else {
-                cameras + ActiveCamera(capturer = capturer, cameraId = cameraId)
+                cameras + ActiveCamera(
+                    capturerObserver = capturerObserver,
+                    capturer = capturer,
+                    cameraId = cameraId,
+                )
             }
         }
     }
@@ -131,6 +142,9 @@ object GeckoCameraCapture {
 
                 override fun onCameraSwitchError(errorDescription: String?) {
                     Log.w(TAG, "カメラを切り替えられませんでした: $errorDescription")
+                    // libwebrtc は切り替えの失敗で撮影が終わっても停止を通知しない。
+                    // GeckoView は停止の通知を待ち続けるため、代わりに通知する
+                    camera.capturerObserver.onCapturerStopped()
                     onFinished(false)
                 }
             },

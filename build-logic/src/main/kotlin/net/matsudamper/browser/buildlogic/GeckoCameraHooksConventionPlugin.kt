@@ -57,6 +57,7 @@ abstract class GeckoCameraClassVisitorFactory : AsmClassVisitorFactory<Instrumen
 private const val HOOKS = "net/matsudamper/browser/camera/GeckoCameraCapture"
 private const val CAPTURER = "org/webrtc/videoengine/VideoCaptureAndroid"
 private const val VIDEO_CAPTURER = "Lorg/webrtc/CameraVideoCapturer;"
+private const val CAPTURER_OBSERVER = "Lorg/webrtc/CapturerObserver;"
 private const val CAPTURE_REQUEST = "Landroid/hardware/camera2/CaptureRequest;"
 private const val CAPTURE_REQUEST_BUILDER = "android/hardware/camera2/CaptureRequest\$Builder"
 private const val CAPTURE_SESSION = "android/hardware/camera2/CameraCaptureSession"
@@ -148,6 +149,7 @@ private class CapturerVisitor(
             "onCapturerStarted" -> object : MethodVisitor(apiVersion, visitor) {
                 override fun visitCode() {
                     super.visitCode()
+                    visitVarInsn(Opcodes.ALOAD, 0)
                     loadField("cameraVideoCapturer", VIDEO_CAPTURER)
                     loadField("deviceName", "Ljava/lang/String;")
                     visitVarInsn(Opcodes.ILOAD, 1)
@@ -155,7 +157,7 @@ private class CapturerVisitor(
                         Opcodes.INVOKESTATIC,
                         HOOKS,
                         name,
-                        "(${VIDEO_CAPTURER}Ljava/lang/String;Z)V",
+                        "($CAPTURER_OBSERVER${VIDEO_CAPTURER}Ljava/lang/String;Z)V",
                         false,
                     )
                     onHookInserted(name)
