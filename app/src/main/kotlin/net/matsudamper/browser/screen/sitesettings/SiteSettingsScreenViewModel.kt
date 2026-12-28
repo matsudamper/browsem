@@ -19,12 +19,9 @@ import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import net.matsudamper.browser.MediaCapturePermission
 import net.matsudamper.browser.TabSecurityInfo
 import net.matsudamper.browser.awaitGecko
-import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SitePermissionState
 import net.matsudamper.browser.data.SiteSettingsRepository
-import net.matsudamper.browser.data.camera.CameraDevice
-import net.matsudamper.browser.data.camera.CameraDeviceRepository
 import net.matsudamper.browser.data.forminput.FormInputOrigin
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.ui.settings.site.SiteSettingsScreenUiState
@@ -35,7 +32,6 @@ internal class SiteSettingsScreenViewModel(
     private val host: String,
     private val formInputOrigin: FormInputOrigin,
     private val siteSettingsRepository: SiteSettingsRepository,
-    private val cameraDeviceRepository: CameraDeviceRepository,
     private val formInputRepository: FormInputRepository,
     private val geckoRuntime: GeckoRuntime,
     private val publicSuffixList: PublicSuffixList,
@@ -56,12 +52,6 @@ internal class SiteSettingsScreenViewModel(
 
     // 権限要求の多重発行を防ぐ in-flight フラグ
     private var isLocationPermissionRequestInFlight = false
-
-    private val cameraFacingDisplayOrder = listOf(
-        CameraDevice.Facing.Back,
-        CameraDevice.Facing.Front,
-        CameraDevice.Facing.External,
-    )
 
     private val missingAppPermissions = MutableStateFlow(findMissingAppPermissions())
 
@@ -147,7 +137,6 @@ internal class SiteSettingsScreenViewModel(
             callbacks = callbacks,
             host = host,
             cameraPermission = null,
-            cameraOptions = listOf(),
             microphonePermission = null,
             geolocationState = null,
             autoplayPermission = null,
@@ -170,23 +159,6 @@ internal class SiteSettingsScreenViewModel(
                 siteState = siteSettingsRepository.requestedCameraPermission(host),
             ).collectLatest { permission ->
                 uiStateFlow.update { it.copy(cameraPermission = permission) }
-            }
-        }
-        viewModelScope.launch {
-            val cameraDevices = cameraDeviceRepository.getCameraDevices()
-            if (cameraDevices.size >= 2) {
-                combine(
-                    siteSettingsRepository.requestedCameraSelection(host),
-                    missingAppPermissions,
-                ) { selection, missing ->
-                    if (selection == null || MediaCapturePermission.Camera in missing) {
-                        listOf()
-                    } else {
-                        createCameraOptions(cameraDevices = cameraDevices, selection = selection)
-                    }
-                }.collectLatest { options ->
-                    uiStateFlow.update { it.copy(cameraOptions = options) }
-                }
             }
         }
         viewModelScope.launch {
@@ -224,64 +196,6 @@ internal class SiteSettingsScreenViewModel(
                 else -> SiteSettingsScreenUiState.DevicePermission.Selectable(state)
             }
         }
-    }
-
-    private fun createCameraOptions(
-        cameraDevices: List<CameraDevice>,
-        selection: SiteCameraSelection,
-    ): List<SiteSettingsScreenUiState.CameraOption> {
-        val selectedDevice = when (selection) {
-            SiteCameraSelection.Auto -> null
-            is SiteCameraSelection.Specific -> cameraDevices.firstOrNull { it.id == selection.cameraId }
-        }
-        return buildList {
-            add(
-                createCameraOption(
-                    label = "自動",
-                    selected = selectedDevice == null,
-                    selection = SiteCameraSelection.Auto,
-                ),
-            )
-            cameraDevices.sortedBy { cameraFacingDisplayOrder.indexOf(it.facing) }.forEach { device ->
-                add(
-                    createCameraOption(
-                        label = cameraLabel(device = device, cameraDevices = cameraDevices),
-                        selected = device == selectedDevice,
-                        selection = SiteCameraSelection.Specific(device.id),
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun createCameraOption(
-        label: String,
-        selected: Boolean,
-        selection: SiteCameraSelection,
-    ): SiteSettingsScreenUiState.CameraOption {
-        return SiteSettingsScreenUiState.CameraOption(
-            label = label,
-            selected = selected,
-            listener = object : SiteSettingsScreenUiState.CameraOption.Listener {
-                override fun onClick() {
-                    viewModelScope.launch {
-                        siteSettingsRepository.setCameraSelection(host, selection)
-                    }
-                }
-            },
-        )
-    }
-
-    private fun cameraLabel(device: CameraDevice, cameraDevices: List<CameraDevice>): String {
-        val facingName = when (device.facing) {
-            CameraDevice.Facing.Front -> "前面"
-            CameraDevice.Facing.Back -> "背面"
-            CameraDevice.Facing.External -> "外部"
-        }
-        val sameFacingDevices = cameraDevices.filter { it.facing == device.facing }
-        val number = if (sameFacingDevices.size >= 2) " ${sameFacingDevices.indexOf(device) + 1}" else ""
-        val focalLength = device.equivalentFocalLengthMm?.let { "（${it}mm相当）" }.orEmpty()
-        return facingName + number + focalLength
     }
 
     private fun createTlsCertificateUiState(

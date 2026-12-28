@@ -40,7 +40,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
-import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
@@ -1425,12 +1424,12 @@ internal class BrowserTabScreenState(
 
     override fun onMediaPermissionRequest(
         uri: String,
-        videoSources: List<VideoSourceCandidate>,
+        hasVideo: Boolean,
         hasAudio: Boolean,
-        onResult: (grantedVideo: VideoSourceCandidate?, grantAudio: Boolean) -> Unit,
+        onResult: (grantVideo: Boolean, grantAudio: Boolean) -> Unit,
     ) {
         val requestedPermissions = buildList {
-            if (videoSources.isNotEmpty()) add(MediaCapturePermission.Camera)
+            if (hasVideo) add(MediaCapturePermission.Camera)
             if (hasAudio) add(MediaCapturePermission.Microphone)
         }
         // Gecko の要求を未解決のまま残さないよう、onResult は必ず一度呼ぶ
@@ -1439,29 +1438,15 @@ internal class BrowserTabScreenState(
             val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
             // カメラとマイクの同時要求は片方でも欠けると Gecko が全体を拒否するため、まとめて可否を決める
             val granted = host != null && resolveMediaCapturePermissions(host, requestedPermissions)
-            val grantedVideo = if (granted) selectVideoSource(host, videoSources) else null
             if (completed.compareAndSet(false, true)) {
-                onResult(grantedVideo, hasAudio && granted)
+                onResult(hasVideo && granted, hasAudio && granted)
             }
         }
         job.invokeOnCompletion { cause ->
             // スコープのキャンセル等で onResult まで到達しなかった場合は拒否として完了させる
             if (cause != null && completed.compareAndSet(false, true)) {
-                onResult(null, false)
+                onResult(false, false)
             }
-        }
-    }
-
-    private suspend fun selectVideoSource(
-        host: String,
-        videoSources: List<VideoSourceCandidate>,
-    ): VideoSourceCandidate? {
-        val siteRequestedSource = videoSources.firstOrNull()
-        return when (val selection = pageCallbacks.findCameraSelection(host)) {
-            SiteCameraSelection.Auto -> siteRequestedSource
-
-            is SiteCameraSelection.Specific ->
-                videoSources.firstOrNull { it.cameraId == selection.cameraId } ?: siteRequestedSource
         }
     }
 

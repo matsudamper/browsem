@@ -52,9 +52,6 @@ internal interface SiteSettingsDao {
     @Query("UPDATE site_settings SET cameraRequested = 1 WHERE host = :host")
     suspend fun markCameraPermissionRequested(host: String)
 
-    @Query("UPDATE site_settings SET cameraId = :cameraId WHERE host = :host")
-    suspend fun updateCameraId(host: String, cameraId: String?)
-
     @Query("UPDATE site_settings SET autoplay = :state WHERE host = :host")
     suspend fun updateAutoplayPermission(host: String, state: Int)
 

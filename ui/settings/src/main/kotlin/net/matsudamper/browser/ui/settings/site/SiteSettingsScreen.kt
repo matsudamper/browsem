@@ -29,10 +29,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -284,11 +282,6 @@ fun SiteSettingsScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            if (uiState.cameraOptions.isNotEmpty()) {
-                CameraSelectionSection(options = uiState.cameraOptions)
-                Spacer(Modifier.height(12.dp))
-            }
-
             if (uiState.savedFormInputPathCount > 0) {
                 SettingSection(title = "保存したフォーム入力") {
                     TextButton(
@@ -440,58 +433,6 @@ private fun DevicePermissionContent(
     }
 }
 
-@Composable
-private fun CameraSelectionSection(
-    options: List<SiteSettingsScreenUiState.CameraOption>,
-) {
-    var showInfoDialog by remember { mutableStateOf(false) }
-    SettingSection(
-        title = "使用するカメラ",
-        titleTrailing = {
-            IconButton(onClick = { showInfoDialog = true }) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_info),
-                    contentDescription = "使用するカメラの説明",
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    ) {
-        Column(Modifier.selectableGroup()) {
-            options.forEach { option ->
-                SettingsRadioOption(
-                    label = option.label,
-                    selected = option.selected,
-                    onClick = option.listener::onClick,
-                )
-            }
-        }
-    }
-    if (showInfoDialog) {
-        CameraSelectionInfoDialog(onDismiss = { showInfoDialog = false })
-    }
-}
-
-@Composable
-private fun CameraSelectionInfoDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("使用するカメラ") },
-        text = {
-            Text(
-                "「自動」では、サイトが指定したカメラを使います。\n\n" +
-                    "カメラを選んでも、サイトが使えるカメラを限定している場合は、サイトの指定を優先します。",
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("閉じる")
-            }
-        },
-    )
-}
-
 /** 証明書のラベルと値の1行分を表示する */
 @Composable
 private fun CertificateInfoRow(
@@ -528,21 +469,6 @@ private val previewCallbacks = object : SiteSettingsScreenUiState.Callbacks {
     override fun onLocationPermissionResult(granted: Boolean) = Unit
 }
 
-private val previewCameraOptions = listOf(
-    "自動",
-    "背面 1（24mm相当）",
-    "背面 2（13mm相当）",
-    "前面（26mm相当）",
-).mapIndexed { index, label ->
-    SiteSettingsScreenUiState.CameraOption(
-        label = label,
-        selected = index == 0,
-        listener = object : SiteSettingsScreenUiState.CameraOption.Listener {
-            override fun onClick() = Unit
-        },
-    )
-}
-
 // 証明書・位置情報・カメラ・マイク・音声の自動再生・データ削除をすべて含むため、見切れないよう縦を広げて Preview する
 @Preview(showBackground = true)
 @Composable
@@ -553,7 +479,6 @@ private fun SiteSettingsScreenWithFormInputPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -567,7 +492,7 @@ private fun SiteSettingsScreenWithFormInputPreview() {
     }
 }
 
-@Preview(showBackground = true, heightDp = 1700)
+@Preview(showBackground = true, heightDp = 1400)
 @Composable
 private fun SiteSettingsScreenPreview() {
     BrowserTheme(darkTheme = false) {
@@ -578,7 +503,6 @@ private fun SiteSettingsScreenPreview() {
                 cameraPermission = SiteSettingsScreenUiState.DevicePermission.Selectable(
                     SitePermissionState.SITE_PERMISSION_ALLOW,
                 ),
-                cameraOptions = previewCameraOptions,
                 microphonePermission = SiteSettingsScreenUiState.DevicePermission.Selectable(
                     SitePermissionState.SITE_PERMISSION_ASK,
                 ),
@@ -603,14 +527,6 @@ private fun SiteSettingsScreenPreview() {
 
 @Preview(showBackground = true)
 @Composable
-private fun CameraSelectionInfoDialogPreview() {
-    BrowserTheme(darkTheme = false) {
-        CameraSelectionInfoDialog(onDismiss = {})
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
 private fun SiteSettingsScreenGeolocationOnlyPreview() {
     BrowserTheme(darkTheme = false) {
         SiteSettingsScreen(
@@ -618,7 +534,6 @@ private fun SiteSettingsScreenGeolocationOnlyPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = SiteGeolocationState.SITE_GEOLOCATION_DENY,
                 autoplayPermission = null,
@@ -642,7 +557,6 @@ private fun SiteSettingsScreenMissingAppPermissionPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = SiteSettingsScreenUiState.DevicePermission.MissingAppPermission,
-                cameraOptions = listOf(),
                 microphonePermission = SiteSettingsScreenUiState.DevicePermission.MissingAppPermission,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -666,7 +580,6 @@ private fun SiteSettingsScreenAutoplayOnlyPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = SitePermissionState.SITE_PERMISSION_ASK,
@@ -690,7 +603,6 @@ private fun SiteSettingsScreenShortContentPreview() {
                 callbacks = previewCallbacks,
                 host = "a.test",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -714,7 +626,6 @@ private fun SiteSettingsScreenLandscapePreview() {
                 callbacks = previewCallbacks,
                 host = "a.test",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -737,7 +648,6 @@ private fun SiteSettingsScreenNoRequestedPermissionPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,
@@ -792,7 +702,6 @@ private fun SiteSettingsScreenClearCookieConfirmPreview() {
                 callbacks = previewCallbacks,
                 host = "www.example.com",
                 cameraPermission = null,
-                cameraOptions = listOf(),
                 microphonePermission = null,
                 geolocationState = null,
                 autoplayPermission = null,

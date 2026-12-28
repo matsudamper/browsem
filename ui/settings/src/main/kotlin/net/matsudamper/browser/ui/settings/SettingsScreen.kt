@@ -737,19 +737,6 @@ internal fun SettingSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    SettingSection(
-        title = title,
-        titleTrailing = {},
-        content = content,
-    )
-}
-
-@Composable
-internal fun SettingSection(
-    title: String,
-    titleTrailing: @Composable () -> Unit,
-    content: @Composable () -> Unit,
-) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -758,13 +745,10 @@ internal fun SettingSection(
         Column(
             modifier = Modifier.padding(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                titleTrailing()
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+            )
             Spacer(Modifier.height(8.dp))
             content()
         }

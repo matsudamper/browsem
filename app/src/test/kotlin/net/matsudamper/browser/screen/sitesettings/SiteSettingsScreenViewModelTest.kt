@@ -6,15 +6,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import net.matsudamper.browser.MediaCapturePermission
-import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SitePermissionState
 import net.matsudamper.browser.data.SiteSettingsRepository
-import net.matsudamper.browser.data.camera.CameraDevice
-import net.matsudamper.browser.data.camera.CameraDeviceRepository
 import net.matsudamper.browser.data.forminput.FormInputOrigin
 import net.matsudamper.browser.data.forminput.FormInputRepository
 import net.matsudamper.browser.ui.settings.site.SiteSettingsScreenUiState.DevicePermission
@@ -32,9 +28,6 @@ class SiteSettingsScreenViewModelTest {
         every { requestedMicrophonePermission(HOST) } returns flowOf(null)
         every { requestedGeolocationState(HOST) } returns flowOf(null)
         every { requestedAutoplayPermission(HOST) } returns flowOf(null)
-    }
-    private val cameraDeviceRepository = mockk<CameraDeviceRepository> {
-        coEvery { getCameraDevices() } returns listOf()
     }
     private val formInputRepository = mockk<FormInputRepository> {
         every { observeSavedPathCount(any()) } returns flowOf(0)
@@ -83,30 +76,11 @@ class SiteSettingsScreenViewModelTest {
         assertNull(viewModel.uiState.value.microphonePermission)
     }
 
-    @Test
-    fun `カメラの選択肢を向きごとにまとめる`() {
-        grantedPermissions = setOf(MediaCapturePermission.Camera)
-        every { siteSettingsRepository.requestedCameraSelection(HOST) } returns flowOf(SiteCameraSelection.Auto)
-        coEvery { cameraDeviceRepository.getCameraDevices() } returns listOf(
-            CameraDevice(id = "0", facing = CameraDevice.Facing.Back, equivalentFocalLengthMm = 24),
-            CameraDevice(id = "1", facing = CameraDevice.Facing.Front, equivalentFocalLengthMm = 26),
-            CameraDevice(id = "2", facing = CameraDevice.Facing.Back, equivalentFocalLengthMm = 13),
-        )
-
-        val viewModel = createViewModel()
-
-        assertEquals(
-            listOf("自動", "背面 1（24mm相当）", "背面 2（13mm相当）", "前面（26mm相当）"),
-            viewModel.uiState.value.cameraOptions.map { it.label },
-        )
-    }
-
     private fun createViewModel(): SiteSettingsScreenViewModel {
         return SiteSettingsScreenViewModel(
             host = HOST,
             formInputOrigin = FormInputOrigin(scheme = "https", host = HOST, port = 443),
             siteSettingsRepository = siteSettingsRepository,
-            cameraDeviceRepository = cameraDeviceRepository,
             formInputRepository = formInputRepository,
             geckoRuntime = mockk(),
             publicSuffixList = mockk(),

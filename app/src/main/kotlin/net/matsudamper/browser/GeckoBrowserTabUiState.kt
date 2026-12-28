@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.matsudamper.browser.bitwardenrequest.BitwardenRequestStore
 import net.matsudamper.browser.data.SettingsRepository
-import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.SitePermissionState
 import net.matsudamper.browser.data.SiteSettingsRepository
@@ -170,8 +169,6 @@ internal data class GeckoBrowserTabUiState(
         suspend fun onSaveAutoplayPermission(host: String, state: SitePermissionState)
 
         suspend fun findGeolocationState(host: String): SiteGeolocationState
-
-        suspend fun findCameraSelection(host: String): SiteCameraSelection
 
         suspend fun findDuplicateDownloads(url: String): List<DownloadRecord>
 
@@ -556,10 +553,6 @@ private class PageCallbacksImpl(
 
     override suspend fun findGeolocationState(host: String): SiteGeolocationState {
         return services.siteSettingsRepository.getGeolocationState(host)
-    }
-
-    override suspend fun findCameraSelection(host: String): SiteCameraSelection {
-        return services.siteSettingsRepository.getCameraSelection(host)
     }
 
     override suspend fun findDuplicateDownloads(url: String): List<DownloadRecord> {
