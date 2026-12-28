@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -26,6 +25,7 @@ import net.matsudamper.browser.download.DownloadFailureReason
 import net.matsudamper.browser.download.DownloadFileName
 import net.matsudamper.browser.download.DownloadHttpClient
 import net.matsudamper.browser.download.DownloadHttpResponse
+import net.matsudamper.browser.download.DownloadMediaStoreFiles
 import net.matsudamper.browser.download.DownloadMediaStoreMimeType
 import net.matsudamper.browser.download.DownloadMetadata
 import net.matsudamper.browser.download.DownloadThumbnailLoader
@@ -54,6 +54,8 @@ internal class DownloadWorker(
     private lateinit var httpClient: DownloadHttpClient
 
     private val engine = DownloadEngine()
+
+    private val mediaStoreFiles get() = DownloadMediaStoreFiles(context.contentResolver)
 
     /** 通知タップ時に対象アイテムをハイライトするための安定したworkerID */
     private var stableWorkerId: String = ""
@@ -287,28 +289,23 @@ internal class DownloadWorker(
             val body = response.body ?: throw IOException("レスポンスボディが空です。")
             val contentLength = DownloadMetadata.parseContentLength(response.header("Content-Length"))
             val mimeType = DownloadMetadata.parseMimeType(response.header("Content-Type"))
-            val fileName = DownloadFileName.resolve(urlString, response.header("Content-Disposition"), mimeType)
-            val mediaStoreMimeType = DownloadMediaStoreMimeType.fromFileName(fileName, mimeType)
-
-            setForeground(createForegroundInfo(notificationId, 0, contentLength <= 0, fileName, 0L, contentLength, stableWorkerId))
-            repository.updateProgress(id.toString(), fileName, 0, 0L, contentLength)
-
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mediaStoreMimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("ダウンロードエントリの作成に失敗しました。")
+            val requestedFileName = DownloadFileName.resolve(urlString, response.header("Content-Disposition"), mimeType)
+            val savedFile = mediaStoreFiles.createPending(
+                fileName = requestedFileName,
+                mimeType = DownloadMediaStoreMimeType.fromFileName(requestedFileName, mimeType),
+            ) ?: throw IOException("ダウンロードエントリの作成に失敗しました。")
+            val uri = savedFile.uri
+            val fileName = savedFile.fileName
 
             partialResultUri = uri
             partialResultFileName = fileName
             partialResultContentLength = contentLength
 
+            setForeground(createForegroundInfo(notificationId, 0, contentLength <= 0, fileName, 0L, contentLength, stableWorkerId))
+            repository.updateProgress(id.toString(), fileName, 0, 0L, contentLength)
+
             var lastUpdateTime = 0L
-            resolver.openOutputStream(uri)?.use { outputStream ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
                 engine.copyTo(
                     body = body,
                     sink = outputStream,
@@ -331,12 +328,9 @@ internal class DownloadWorker(
                 }
             } ?: throw IOException("出力ストリームを開けませんでした。")
 
-            val completeValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-            resolver.update(uri, completeValues, null, null)
+            val publishedFileName = mediaStoreFiles.publish(uri, fileName)
             partialResultUri = null
-            // IS_PENDING=0 更新後にMediaStoreが重複を避けてリネームした場合に備え、実際のファイル名を取得する
-            val actualFileName = queryDisplayName(uri)
-            return Pair(uri, actualFileName ?: fileName)
+            return Pair(uri, publishedFileName)
         } finally {
             response.close()
         }
@@ -388,7 +382,7 @@ internal class DownloadWorker(
             val contentLength = totalFileSize
             // 206 レスポンスは Content-Type 等を省略することがあり、再計算すると保存済みの名前と食い違うため、
             // 初回に保存した名前を使う
-            val fileName = queryDisplayName(partialUri)
+            val fileName = mediaStoreFiles.queryDisplayName(partialUri)
                 ?: DownloadFileName.resolve(
                     urlString,
                     response.header("Content-Disposition"),
@@ -444,24 +438,11 @@ internal class DownloadWorker(
                 }
             } ?: throw IOException("出力ストリームを開けませんでした。")
 
-            val completeValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-            resolver.update(partialUri, completeValues, null, null)
+            val publishedFileName = mediaStoreFiles.publish(partialUri, fileName)
             partialResultUri = null
-            return Pair(partialUri, fileName)
+            return Pair(partialUri, publishedFileName)
         } finally {
             response.close()
-        }
-    }
-
-    private fun queryDisplayName(uri: Uri): String? {
-        return context.contentResolver.query(
-            uri,
-            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }
 
