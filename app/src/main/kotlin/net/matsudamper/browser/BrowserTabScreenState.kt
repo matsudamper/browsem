@@ -40,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
+import net.matsudamper.browser.data.SiteCameraSelection
 import net.matsudamper.browser.data.SiteGeolocationState
 import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.feature.devtools.DevToolsWebExtension
@@ -1402,21 +1403,48 @@ internal class BrowserTabScreenState(
 
     override fun onMediaPermissionRequest(
         uri: String,
-        hasVideo: Boolean,
+        videoSources: List<VideoSourceCandidate>,
         hasAudio: Boolean,
-        onResult: (grantVideo: Boolean, grantAudio: Boolean) -> Unit,
+        onResult: (grantedVideo: VideoSourceCandidate?, grantAudio: Boolean) -> Unit,
     ) {
-        // マイクを含まない要求（カメラのみ等）はサイト設定を確認せず許可する
-        if (!hasAudio) {
-            onResult(hasVideo, false)
-            return
-        }
-        coroutineScope.launch {
+        // Gecko の MediaCallback を未解決のまま残さないよう、onResult は必ず一度呼ぶ
+        val completed = AtomicBoolean(false)
+        val job = coroutineScope.launch {
+            val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
             // OS 権限が許可済みの場合は onAndroidPermissionsRequest を経由しないため、
             // ここでもサイトごとのマイク許可を確認する（未設定ならダイアログを表示する）
-            val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
-            val grantAudio = host != null && sitePermissionDialogState.resolveMicrophonePermission(host)
-            onResult(hasVideo, grantAudio)
+            val grantAudio = hasAudio &&
+                host != null &&
+                sitePermissionDialogState.resolveMicrophonePermission(host)
+            val grantedVideo = selectVideoSource(host = host, videoSources = videoSources)
+            if (completed.compareAndSet(false, true)) {
+                onResult(grantedVideo, grantAudio)
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            // スコープのキャンセル等で onResult まで到達しなかった場合は拒否として完了させる
+            if (cause != null && completed.compareAndSet(false, true)) {
+                onResult(null, false)
+            }
+        }
+    }
+
+    private suspend fun selectVideoSource(
+        host: String?,
+        videoSources: List<VideoSourceCandidate>,
+    ): VideoSourceCandidate? {
+        val siteRequestedSource = videoSources.firstOrNull()
+        val hasCamera = videoSources.any { it.cameraId != null }
+        return if (host == null || !hasCamera) {
+            siteRequestedSource
+        } else {
+            pageCallbacks.onCameraRequested(host)
+            when (val selection = pageCallbacks.findCameraSelection(host)) {
+                SiteCameraSelection.Auto -> siteRequestedSource
+
+                is SiteCameraSelection.Specific ->
+                    videoSources.firstOrNull { it.cameraId == selection.cameraId } ?: siteRequestedSource
+            }
         }
     }
 

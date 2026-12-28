@@ -53,11 +53,15 @@ interface BrowserSessionStateCallbacks {
         onGrant: () -> Unit,
         onReject: () -> Unit,
     )
+
+    /**
+     * @param videoSources サイトの必須条件を満たす映像ソース。サイトの希望に近い順に並ぶ
+     */
     fun onMediaPermissionRequest(
         uri: String,
-        hasVideo: Boolean,
+        videoSources: List<VideoSourceCandidate>,
         hasAudio: Boolean,
-        onResult: (grantVideo: Boolean, grantAudio: Boolean) -> Unit,
+        onResult: (grantedVideo: VideoSourceCandidate?, grantAudio: Boolean) -> Unit,
     )
     fun onGeolocationPermissionRequest(
         uri: String?,
@@ -185,24 +189,23 @@ fun createGeckoSessionDelegateBundle(
                     "onMediaPermissionRequest: uri=$uri, " +
                         "video=${video?.map { it.name }}, audio=${audio?.map { it.name }}",
                 )
-                val videoSource = video?.firstOrNull()
+                val videoSources = video.orEmpty().map { VideoSourceCandidate.from(it) }
                 val audioSource = audio?.firstOrNull()
-                if (videoSource == null && audioSource == null) {
+                if (videoSources.isEmpty() && audioSource == null) {
                     callback.reject()
                     return
                 }
-                // マイクの可否はサイトごとの設定に基づいて UI 層で判断する
+                // マイクの可否と使用するカメラはサイトごとの設定に基づいて UI 層で判断する
                 callbacks.onMediaPermissionRequest(
                     uri = uri,
-                    hasVideo = videoSource != null,
+                    videoSources = videoSources,
                     hasAudio = audioSource != null,
-                    onResult = { grantVideo, grantAudio ->
-                        val grantedVideo = videoSource.takeIf { grantVideo }
+                    onResult = { grantedVideo, grantAudio ->
                         val grantedAudio = audioSource.takeIf { grantAudio }
                         if (grantedVideo == null && grantedAudio == null) {
                             callback.reject()
                         } else {
-                            callback.grant(grantedVideo, grantedAudio)
+                            callback.grant(grantedVideo?.mediaSource, grantedAudio)
                         }
                     },
                 )
@@ -571,15 +574,15 @@ internal class BrowserTabSessionDelegateHost(
 
             override fun onMediaPermissionRequest(
                 uri: String,
-                hasVideo: Boolean,
+                videoSources: List<VideoSourceCandidate>,
                 hasAudio: Boolean,
-                onResult: (grantVideo: Boolean, grantAudio: Boolean) -> Unit,
+                onResult: (grantedVideo: VideoSourceCandidate?, grantAudio: Boolean) -> Unit,
             ) {
                 val cb = currentCallbacks()
                 if (cb != null) {
-                    cb.onMediaPermissionRequest(uri, hasVideo, hasAudio, onResult)
+                    cb.onMediaPermissionRequest(uri, videoSources, hasAudio, onResult)
                 } else {
-                    onResult(false, false)
+                    onResult(null, false)
                 }
             }
 
