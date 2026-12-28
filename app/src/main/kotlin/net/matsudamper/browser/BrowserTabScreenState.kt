@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.SemanticSearchProvider
@@ -286,6 +287,9 @@ internal class BrowserTabScreenState(
     val webShareFilesState = WebShareFilesState(coroutineScope)
 
     val sitePermissionDialogState = SitePermissionDialogState(pageCallbacks)
+
+    // 前のページの要求への応答が次のページの許可にならないよう、ページ単位でまとめて中断する
+    private val pageMediaPermissionRequests = SupervisorJob(coroutineScope.coroutineContext[Job])
 
     val downloadState = TabDownloadState(
         coroutineScope = coroutineScope,
@@ -1095,6 +1099,7 @@ internal class BrowserTabScreenState(
         browserTab.faviconBitmap = null
         webAppManifestJson = null
         isFullPageLoadPending = true
+        pageMediaPermissionRequests.cancelChildren()
         sitePermissionDialogState.resetCameraForNewPage()
     }
 
@@ -1424,7 +1429,7 @@ internal class BrowserTabScreenState(
         }
         // Gecko の要求を未解決のまま残さないよう、onResult は必ず一度呼ぶ
         val completed = AtomicBoolean(false)
-        val job = coroutineScope.launch {
+        val job = coroutineScope.launch(pageMediaPermissionRequests) {
             val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
             // カメラとマイクの同時要求は片方でも欠けると Gecko が全体を拒否するため、まとめて可否を決める
             val granted = host != null && resolveMediaCapturePermissions(host, requestedPermissions)

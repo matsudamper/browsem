@@ -1,9 +1,11 @@
 package net.matsudamper.browser
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -61,6 +63,30 @@ class SitePermissionDialogStateTest {
         assertNull(state.cameraDialog)
         assertFalse(request.await())
         coVerify(exactly = 0) { pageCallbacks.onSaveCameraPermission(any(), any()) }
+    }
+
+    @Test
+    fun `設定の取得中に中断された要求は確認を表示しない`() = runBlocking {
+        val permission = CompletableDeferred<SitePermissionState>()
+        coEvery { pageCallbacks.findCameraPermission(any()) } coAnswers { permission.await() }
+        val request = requestCamera(HOST)
+
+        request.cancel()
+        permission.complete(SitePermissionState.SITE_PERMISSION_ASK)
+        request.join()
+
+        assertNull(state.cameraDialog)
+    }
+
+    @Test
+    fun `確認の表示中に要求が中断されるとダイアログを閉じる`() = runBlocking {
+        givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
+        val request = requestCamera(HOST)
+        assertNotNull(state.cameraDialog)
+
+        request.cancelAndJoin()
+
+        assertNull(state.cameraDialog)
     }
 
     @Test

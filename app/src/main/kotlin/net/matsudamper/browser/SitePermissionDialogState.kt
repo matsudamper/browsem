@@ -168,10 +168,17 @@ internal class SitePermissionDialogState(
         // 表示中のダイアログが残っている場合は今回のみ拒否として閉じる
         dismissCamera()
         val result = CompletableDeferred<PermissionChoice?>()
-        cameraDialog = CameraDialog(host) { choice ->
+        val shownDialog = CameraDialog(host) { choice ->
             result.complete(choice)
         }
-        return when (result.await()) {
+        cameraDialog = shownDialog
+        val choice = try {
+            result.await()
+        } finally {
+            // 要求が中断された場合に、応答先のないダイアログを残さない
+            if (cameraDialog === shownDialog) cameraDialog = null
+        }
+        return when (choice) {
             PermissionChoice.Allow -> {
                 pageCallbacks.onSaveCameraPermission(host, SitePermissionState.SITE_PERMISSION_ALLOW)
                 true
@@ -211,10 +218,16 @@ internal class SitePermissionDialogState(
             dialog.onResult(null)
         }
         val result = CompletableDeferred<Boolean?>()
-        microphoneDialog = MicrophoneDialog(host) { allow ->
+        val shownDialog = MicrophoneDialog(host) { allow ->
             result.complete(allow)
         }
-        val choice = result.await()
+        microphoneDialog = shownDialog
+        val choice = try {
+            result.await()
+        } finally {
+            // 要求が中断された場合に、応答先のないダイアログを残さない
+            if (microphoneDialog === shownDialog) microphoneDialog = null
+        }
         if (choice != null) {
             pageCallbacks.onSaveMicrophonePermission(
                 host = host,
