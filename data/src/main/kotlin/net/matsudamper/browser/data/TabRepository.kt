@@ -138,15 +138,15 @@ class TabRepository(context: Context) {
         preferredGroupId: TabGroupId?,
     ): String {
         val groups = groupDao.getAllGroups()
-        val existingGroupId = existing?.groupId
-        if (existingGroupId != null && groups.any { it.groupId == existingGroupId }) {
-            return existingGroupId
-        }
         val profileId = tab.profileId.value
         val groupIdsInProfile = groups
             .filter { it.profileId.ifEmpty { ProfileId.DEFAULT.value } == profileId }
             .map { it.groupId }
             .toSet()
+        val existingGroupId = existing?.groupId
+        if (existingGroupId != null && existingGroupId in groupIdsInProfile) {
+            return existingGroupId
+        }
         if (preferredGroupId != null && preferredGroupId.value in groupIdsInProfile) {
             return preferredGroupId.value
         }

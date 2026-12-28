@@ -100,6 +100,17 @@ class TabRepositoryGroupAssignmentTest {
     }
 
     @Test
+    fun `先に割り当て済みでも別プロファイルのグループなら割り当て直す`() = runBlocking {
+        val own = tabGroupRepository.addGroup("own", sortOrder = 0, profileId = ProfileId.DEFAULT)
+        val other = tabGroupRepository.addGroup("other", sortOrder = 1, profileId = ProfileId("other-profile"))
+        tabGroupRepository.assignTabToGroup("tab-1", other)
+
+        save(tab("tab-1"), preferredGroupId = null)
+
+        assertEquals(own.value, groupIdOf("tab-1"))
+    }
+
+    @Test
     fun `削除済みグループを指す所属は割り当て直す`() = runBlocking {
         val remaining = tabGroupRepository.addGroup("first", sortOrder = 0, profileId = ProfileId.DEFAULT)
         val deleted = tabGroupRepository.addGroup("second", sortOrder = 1, profileId = ProfileId.DEFAULT)
