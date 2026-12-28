@@ -21,12 +21,14 @@ class TabRepositoryGroupAssignmentTest {
     private lateinit var context: Context
     private lateinit var tabRepository: TabRepository
     private lateinit var tabGroupRepository: TabGroupRepository
+    private lateinit var profileRepository: ProfileRepository
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         tabRepository = TabRepository(context)
         tabGroupRepository = TabGroupRepositoryImpl(context)
+        profileRepository = ProfileRepositoryImpl(context)
     }
 
     @After
@@ -122,6 +124,30 @@ class TabRepositoryGroupAssignmentTest {
         assertEquals(remaining.value, groupIdOf("tab-1"))
     }
 
+    @Test
+    fun `削除済みプロファイルのタブは保存せずグループも作らない`() = runBlocking {
+        val deletedProfile = ProfileId("deleted-profile")
+
+        save(tab("tab-1", profileId = deletedProfile), preferredGroupId = null)
+
+        assertEquals(listOf<PersistedTabState>(), tabRepository.loadTabs().tabs)
+        assertEquals(listOf<TabGroupData>(), tabGroupRepository.observeGroups(deletedProfile).first())
+    }
+
+    @Test
+    fun `存在するプロファイルにグループが無ければ作成して割り当てる`() = runBlocking {
+        val profileId = profileRepository.addProfile("work", ProfileIcon.PERSON, sortOrder = 1)
+        tabGroupRepository.observeGroups(profileId).first().forEach {
+            tabGroupRepository.deleteGroup(it.id, fallbackGroupId = null)
+        }
+
+        save(tab("tab-1", profileId = profileId), preferredGroupId = null)
+
+        val groups = tabGroupRepository.observeGroups(profileId).first()
+        assertEquals(1, groups.size)
+        assertEquals(groups.single().id.value, groupIdOf("tab-1"))
+    }
+
     private suspend fun save(tab: PersistedTabState, preferredGroupId: TabGroupId?) {
         tabRepository.createOrUpdateTab(
             tab = tab,
@@ -137,13 +163,18 @@ class TabRepositoryGroupAssignmentTest {
             ?.groupId
     }
 
-    private fun tab(tabId: String, openerTabId: String = ""): PersistedTabState {
+    private fun tab(
+        tabId: String,
+        openerTabId: String = "",
+        profileId: ProfileId = ProfileId.DEFAULT,
+    ): PersistedTabState {
         return PersistedTabState(
             url = "https://example.com/$tabId",
             sessionState = "",
             title = tabId,
             tabId = tabId,
             openerTabId = openerTabId,
+            profileId = profileId,
         )
     }
 }

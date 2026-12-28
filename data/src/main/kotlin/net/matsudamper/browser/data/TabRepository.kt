@@ -13,6 +13,7 @@ class TabRepository(context: Context) {
     private val db = TabDatabase.getInstance(context)
     private val dao = db.tabDao()
     private val groupDao = db.tabGroupDao()
+    private val profileDao = db.profileDao()
 
     // サムネイルはタブの永続データなので、消えうる cacheDir ではなく filesDir に置く。
     // 以前は cacheDir に保存していたため、旧ディレクトリからのマイグレーションを行う。
@@ -77,6 +78,7 @@ class TabRepository(context: Context) {
 
     /**
      * タブを保存する。保存したタブは必ず、そのプロファイルのいずれかのグループに属する。
+     * 削除済みのプロファイルのタブは保存しない。
      *
      * @param preferredGroupId 新しく所属を決める場合に優先するグループ。既に所属が決まっているタブでは使わない
      */
@@ -86,7 +88,8 @@ class TabRepository(context: Context) {
         selected: Boolean,
         preferredGroupId: TabGroupId?,
     ) {
-        db.withTransaction {
+        val saved = db.withTransaction {
+            if (isDeletedProfile(tab.profileId)) return@withTransaction false
             val currentEntities = dao.getAllTabs()
             val existing = currentEntities.firstOrNull { it.tabId == tab.tabId }
             val groupId = resolveGroupId(
@@ -122,9 +125,18 @@ class TabRepository(context: Context) {
             if (selected) {
                 dao.setSelectedTab(tab.tabId)
             }
+            true
         }
-        // sessionState はファイルへ保存する（DB トランザクション外で I/O を行う）
-        writeSessionState(tab.tabId, tab.sessionState)
+        if (saved) {
+            // sessionState はファイルへ保存する（DB トランザクション外で I/O を行う）
+            writeSessionState(tab.tabId, tab.sessionState)
+        }
+    }
+
+    /** デフォルトプロファイルは行が作られる前の初回起動でも保存できるよう、行の有無を見ない */
+    private suspend fun isDeletedProfile(profileId: ProfileId): Boolean {
+        if (profileId == ProfileId.DEFAULT) return false
+        return profileDao.getAllProfiles().none { it.profileId == profileId.value }
     }
 
     /** 別プロファイルのグループへ入れると Cookie の分離と一覧が食い違うため、同じプロファイルのものに限る */
