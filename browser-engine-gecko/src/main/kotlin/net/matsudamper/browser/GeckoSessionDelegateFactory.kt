@@ -3,6 +3,7 @@ package net.matsudamper.browser
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import net.matsudamper.browser.camera.selectVideoSource
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -187,7 +188,7 @@ fun createGeckoSessionDelegateBundle(
                     "onMediaPermissionRequest: uri=$uri, " +
                         "video=${video?.map { it.name }}, audio=${audio?.map { it.name }}",
                 )
-                val videoSource = video?.firstOrNull()
+                val videoSource = selectVideoSource(video.orEmpty().toList())
                 val audioSource = audio?.firstOrNull()
                 if (videoSource == null && audioSource == null) {
                     callback.reject()
