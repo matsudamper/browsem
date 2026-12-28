@@ -48,6 +48,19 @@ class CameraLensStepTest {
         assertEquals(listOf(CameraLensStep(1f, "1", 1f)), steps)
     }
 
+    @Test
+    fun `別の倍率に代表させたカメラを使用中なら同じ画角の倍率を返す`() {
+        val cameras = listOf(
+            camera("0", focalLength = 20f, minZoom = 0.5f, bundledFocalLengths = listOf(10f, 20f, 60f)),
+            camera("2", focalLength = 10f),
+        )
+
+        val currentStep = createCameraLensSteps(cameras)
+            .findCurrentStep(cameras = cameras, cameraId = "2", zoomRatio = 1f)
+
+        assertEquals(CameraLensStep(0.5f, "0", 0.5f), currentStep)
+    }
+
     private fun camera(
         id: String,
         focalLength: Float,
