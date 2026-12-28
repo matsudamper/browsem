@@ -12,10 +12,18 @@ class BitwardenCredentialRequest(
     private val onRespond: (String) -> Unit,
 ) {
     private var responded = false
-    private var onFillResult: ((filled: Boolean) -> Unit)? = null
+    private var onFillResult: ((FillResult) -> Unit)? = null
 
-    /** @param onResult ページの入力欄へ入力できたか。ページが既に無い場合は呼ばれない */
-    fun fill(username: String, password: String, onResult: (filled: Boolean) -> Unit) {
+    enum class FillResult {
+        FILLED,
+
+        /** パスワード欄があるのに、ID しか入力できなかった */
+        USERNAME_ONLY,
+        NOT_FILLED,
+    }
+
+    /** @param onResult ページが既に無い場合は呼ばれない */
+    fun fill(username: String, password: String, onResult: (FillResult) -> Unit) {
         onFillResult = onResult
         respond(JSONObject().put("username", username).put("password", password).toString())
     }
@@ -24,8 +32,8 @@ class BitwardenCredentialRequest(
         respond("null")
     }
 
-    internal fun notifyFillResult(filled: Boolean) {
-        onFillResult?.invoke(filled)
+    internal fun notifyFillResult(result: FillResult) {
+        onFillResult?.invoke(result)
         onFillResult = null
     }
 

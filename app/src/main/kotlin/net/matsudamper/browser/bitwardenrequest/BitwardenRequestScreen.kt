@@ -104,9 +104,9 @@ internal fun BitwardenRequestScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (uiState.fillFailedMessageVisible) {
+                if (uiState.fillErrorMessage != null) {
                     Text(
-                        text = "ページに入力できませんでした。コピーして貼り付けてください",
+                        text = uiState.fillErrorMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -247,7 +247,7 @@ private fun BitwardenRequestScreenPreview() {
                 username = "user@example.com",
                 password = "password",
                 autofillDisabledMessageVisible = false,
-                fillFailedMessageVisible = false,
+                fillErrorMessage = null,
                 fillButtonEnabled = true,
                 usernameCopyButtonEnabled = true,
                 passwordCopyButtonEnabled = true,
@@ -268,7 +268,7 @@ private fun BitwardenRequestScreenAutofillDisabledPreview() {
                 username = "",
                 password = "",
                 autofillDisabledMessageVisible = true,
-                fillFailedMessageVisible = false,
+                fillErrorMessage = null,
                 fillButtonEnabled = false,
                 usernameCopyButtonEnabled = false,
                 passwordCopyButtonEnabled = false,
@@ -289,7 +289,7 @@ private fun BitwardenRequestScreenFillFailedPreview() {
                 username = "user@example.com",
                 password = "password",
                 autofillDisabledMessageVisible = false,
-                fillFailedMessageVisible = true,
+                fillErrorMessage = "パスワードをページに入力できませんでした。コピーして貼り付けてください",
                 fillButtonEnabled = false,
                 usernameCopyButtonEnabled = true,
                 passwordCopyButtonEnabled = true,

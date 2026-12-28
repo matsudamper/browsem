@@ -58,10 +58,10 @@ class BitwardenRequestViewModelTest {
         viewModel.callbacks().onPasswordChange("secret")
 
         viewModel.callbacks().onClickFill()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
 
         val uiState = viewModel.currentUiState()
-        assertEquals(true, uiState?.fillFailedMessageVisible)
+        assertNotNull(uiState?.fillErrorMessage)
         assertEquals("secret", uiState?.password)
         assertEquals(true, uiState?.passwordCopyButtonEnabled)
         assertEquals(false, viewModel.isCloseRequested())

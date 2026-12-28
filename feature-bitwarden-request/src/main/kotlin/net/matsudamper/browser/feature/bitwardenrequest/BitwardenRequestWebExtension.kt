@@ -66,8 +66,12 @@ class BitwardenRequestWebExtension {
                         "request" -> requestCredential(session, sender.url)
 
                         "fillResult" -> {
-                            val filled = json.optBoolean("filled")
-                            mainHandler.post { activeRequests.remove(session)?.notifyFillResult(filled) }
+                            val result = when (json.optString("result")) {
+                                "filled" -> BitwardenCredentialRequest.FillResult.FILLED
+                                "usernameOnly" -> BitwardenCredentialRequest.FillResult.USERNAME_ONLY
+                                else -> BitwardenCredentialRequest.FillResult.NOT_FILLED
+                            }
+                            mainHandler.post { activeRequests.remove(session)?.notifyFillResult(result) }
                             null
                         }
 

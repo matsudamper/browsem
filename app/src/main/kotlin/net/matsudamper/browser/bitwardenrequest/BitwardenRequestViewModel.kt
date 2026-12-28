@@ -60,7 +60,7 @@ internal class BitwardenRequestViewModel(
             )
             viewModelScope.launch {
                 delay(FILL_RESULT_TIMEOUT_MS)
-                onFillResult(filled = false)
+                onFillResult(BitwardenCredentialRequest.FillResult.NOT_FILLED)
             }
         }
 
@@ -81,7 +81,11 @@ internal class BitwardenRequestViewModel(
             username = state.username,
             password = state.password,
             autofillDisabledMessageVisible = !state.autofillServiceEnabled,
-            fillFailedMessageVisible = state.fillStatus == FillStatus.FAILED,
+            fillErrorMessage = when (state.fillStatus) {
+                FillStatus.IDLE, FillStatus.FILLING -> null
+                FillStatus.USERNAME_ONLY -> "パスワードをページに入力できませんでした。コピーして貼り付けてください"
+                FillStatus.FAILED -> "ページに入力できませんでした。コピーして貼り付けてください"
+            },
             // ページは 1 回の要求に 1 回しか応答を受け取れないため、失敗後は入力し直せない
             fillButtonEnabled = state.fillStatus == FillStatus.IDLE &&
                 (state.username.isNotEmpty() || state.password.isNotEmpty()),
@@ -102,14 +106,22 @@ internal class BitwardenRequestViewModel(
         clearCredential()
     }
 
-    private fun onFillResult(filled: Boolean) {
+    // 入力できなかったものをコピーで補えるよう、すべて入力できたとき以外はログイン情報を残す
+    private fun onFillResult(result: BitwardenCredentialRequest.FillResult) {
         if (viewModelStateFlow.value.fillStatus != FillStatus.FILLING) return
-        if (filled) {
-            clearCredential()
-            eventHandler.trySend { it.close() }
-        } else {
-            // 入力できなかったときにコピーで対応できるよう、ログイン情報は残す
-            viewModelStateFlow.update { it.copy(fillStatus = FillStatus.FAILED) }
+        when (result) {
+            BitwardenCredentialRequest.FillResult.FILLED -> {
+                clearCredential()
+                eventHandler.trySend { it.close() }
+            }
+
+            BitwardenCredentialRequest.FillResult.USERNAME_ONLY -> {
+                viewModelStateFlow.update { it.copy(fillStatus = FillStatus.USERNAME_ONLY) }
+            }
+
+            BitwardenCredentialRequest.FillResult.NOT_FILLED -> {
+                viewModelStateFlow.update { it.copy(fillStatus = FillStatus.FAILED) }
+            }
         }
     }
 
@@ -130,9 +142,9 @@ internal class BitwardenRequestViewModel(
         val fillStatus: FillStatus = FillStatus.IDLE,
     )
 
-    private enum class FillStatus { IDLE, FILLING, FAILED }
+    private enum class FillStatus { IDLE, FILLING, USERNAME_ONLY, FAILED }
 
     companion object {
-        private const val FILL_RESULT_TIMEOUT_MS = 3_000L
+        private const val FILL_RESULT_TIMEOUT_MS = 5_000L
     }
 }

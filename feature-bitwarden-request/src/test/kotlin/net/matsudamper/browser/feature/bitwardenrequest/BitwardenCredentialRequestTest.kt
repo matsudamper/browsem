@@ -15,13 +15,13 @@ class BitwardenCredentialRequestTest {
 
     @Test
     fun `入力の結果は 1 回だけ伝える`() {
-        val results = mutableListOf<Boolean>()
+        val results = mutableListOf<BitwardenCredentialRequest.FillResult>()
         request.fill(username = "user", password = "secret", onResult = { results.add(it) })
 
-        request.notifyFillResult(filled = true)
-        request.notifyFillResult(filled = false)
+        request.notifyFillResult(BitwardenCredentialRequest.FillResult.USERNAME_ONLY)
+        request.notifyFillResult(BitwardenCredentialRequest.FillResult.FILLED)
 
-        assertEquals(listOf(true), results)
+        assertEquals(listOf(BitwardenCredentialRequest.FillResult.USERNAME_ONLY), results)
     }
 
     @Test
