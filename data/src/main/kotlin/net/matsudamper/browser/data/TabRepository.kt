@@ -6,11 +6,14 @@ import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import net.matsudamper.browser.data.tab.TabDatabase
+import net.matsudamper.browser.data.tab.TabGroupEntity
 import net.matsudamper.browser.data.tab.TabStateEntity
 
 class TabRepository(context: Context) {
     private val db = TabDatabase.getInstance(context)
     private val dao = db.tabDao()
+    private val groupDao = db.tabGroupDao()
+    private val profileDao = db.profileDao()
 
     // サムネイルはタブの永続データなので、消えうる cacheDir ではなく filesDir に置く。
     // 以前は cacheDir に保存していたため、旧ディレクトリからのマイグレーションを行う。
@@ -73,14 +76,28 @@ class TabRepository(context: Context) {
         return dao.getAllTabs().toPersistedTabStateContainer()
     }
 
+    /**
+     * タブを保存する。保存したタブは必ず、そのプロファイルのいずれかのグループに属する。
+     * 削除済みのプロファイルのタブは保存しない。
+     *
+     * @param preferredGroupId 新しく所属を決める場合に優先するグループ。既に所属が決まっているタブでは使わない
+     */
     suspend fun createOrUpdateTab(
         tab: PersistedTabState,
         insertIndex: Int,
         selected: Boolean,
+        preferredGroupId: TabGroupId?,
     ) {
-        db.withTransaction {
+        val saved = db.withTransaction {
+            if (isDeletedProfile(tab.profileId)) return@withTransaction false
             val currentEntities = dao.getAllTabs()
             val existing = currentEntities.firstOrNull { it.tabId == tab.tabId }
+            val groupId = resolveGroupId(
+                tab = tab,
+                existing = existing,
+                currentEntities = currentEntities,
+                preferredGroupId = preferredGroupId,
+            )
             val visibleTabs = currentEntities.filterNot(TabStateEntity::isPlaceholderForPreAssignment)
             val targetIndex = insertIndex.coerceIn(0, visibleTabs.size)
 
@@ -97,7 +114,7 @@ class TabRepository(context: Context) {
                         existing != null -> existing.isSelected
                         else -> 0
                     },
-                    groupId = existing?.groupId.orEmpty(),
+                    groupId = groupId,
                     pageZoomPercent = tab.pageZoomPercent,
                     profileId = tab.profileId.value,
                 ),
@@ -108,9 +125,56 @@ class TabRepository(context: Context) {
             if (selected) {
                 dao.setSelectedTab(tab.tabId)
             }
+            true
         }
-        // sessionState はファイルへ保存する（DB トランザクション外で I/O を行う）
-        writeSessionState(tab.tabId, tab.sessionState)
+        if (saved) {
+            // sessionState はファイルへ保存する（DB トランザクション外で I/O を行う）
+            writeSessionState(tab.tabId, tab.sessionState)
+        }
+    }
+
+    /** デフォルトプロファイルは行が作られる前の初回起動でも保存できるよう、行の有無を見ない */
+    private suspend fun isDeletedProfile(profileId: ProfileId): Boolean {
+        if (profileId == ProfileId.DEFAULT) return false
+        return profileDao.getAllProfiles().none { it.profileId == profileId.value }
+    }
+
+    /** 別プロファイルのグループへ入れると Cookie の分離と一覧が食い違うため、同じプロファイルのものに限る */
+    private suspend fun resolveGroupId(
+        tab: PersistedTabState,
+        existing: TabStateEntity?,
+        currentEntities: List<TabStateEntity>,
+        preferredGroupId: TabGroupId?,
+    ): String {
+        val groups = groupDao.getAllGroups()
+        val profileId = tab.profileId.value
+        val groupIdsInProfile = groups
+            .filter { it.profileId.ifEmpty { ProfileId.DEFAULT.value } == profileId }
+            .map { it.groupId }
+            .toSet()
+        val existingGroupId = existing?.groupId
+        if (existingGroupId != null && existingGroupId in groupIdsInProfile) {
+            return existingGroupId
+        }
+        if (preferredGroupId != null && preferredGroupId.value in groupIdsInProfile) {
+            return preferredGroupId.value
+        }
+        val openerGroupId = currentEntities.firstOrNull { it.tabId == tab.openerTabId }?.groupId
+        if (openerGroupId != null && openerGroupId in groupIdsInProfile) {
+            return openerGroupId
+        }
+        val defaultOrFirstGroupId = groupDao.getDefaultOrFirstGroupId(profileId)
+        if (defaultOrFirstGroupId != null) {
+            return defaultOrFirstGroupId
+        }
+        val createdGroup = TabGroupEntity(
+            groupId = TabGroupId.generate().value,
+            name = DEFAULT_GROUP_NAME,
+            sortOrder = groups.size,
+            profileId = profileId,
+        )
+        groupDao.upsertGroup(createdGroup)
+        return createdGroup.groupId
     }
 
     suspend fun updateUrl(tabId: String, url: String) {
@@ -234,6 +298,10 @@ class TabRepository(context: Context) {
         pageZoomPercent = pageZoomPercent,
         profileId = ProfileId.fromGeckoContextId(profileId),
     )
+
+    private companion object {
+        private const val DEFAULT_GROUP_NAME = "デフォルト"
+    }
 }
 
 data class PersistedTabStateContainer(

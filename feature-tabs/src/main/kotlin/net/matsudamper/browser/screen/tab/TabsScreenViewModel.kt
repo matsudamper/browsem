@@ -54,13 +54,6 @@ class TabsScreenViewModel(
             viewModelStateFlow.update { it.copy(pendingClosedTab = null) }
             if (pending == null) return
             val restoredTabId = tabStore.undoCloseTab() ?: return
-            // 閉鎖の永続化で行ごとグループ割当も消えているため、元のグループへ割り当て直す
-            val groupId = pending.groupId
-            if (groupId != null) {
-                viewModelScope.launch {
-                    tabGroupRepository.assignTabToGroup(restoredTabId, TabGroupId(groupId))
-                }
-            }
             // 閉じる時点で選択を切り替えていた場合は、選択も元のタブへ戻す
             if (pending.wasSelected) {
                 eventHandler.trySend { it.selectTab(restoredTabId) }
@@ -165,9 +158,10 @@ class TabsScreenViewModel(
         /**
          * タブを閉じた直後に呼ばれる。ナビゲーション側の後処理
          * （表示中 Browser の差し替えや、タブが無くなった場合の新規タブ作成）を行う。
+         * @param closedTabGroupId 閉じたタブが属していたグループ。新規タブを作る場合の所属先に使う
          * @param nextSelectedTabId 閉鎖後に選択されているタブの ID。タブが残っていない場合は null
          */
-        fun onTabClosed(closedTabId: String, nextSelectedTabId: String?)
+        fun onTabClosed(closedTabId: String, closedTabGroupId: TabGroupId?, nextSelectedTabId: String?)
 
         /** タブ一覧を開いたまま、背後の Browser の選択タブだけを切り替える */
         fun selectTab(tabId: String)
@@ -222,30 +216,6 @@ class TabsScreenViewModel(
             val initialTabs = tabStore.tabStoreState.first()
             tabGroupRepository.createDefaultGroupIfEmpty(initialTabs.tabs.map { it.id })
             profileRepository.createDefaultProfileIfEmpty()
-            // createDefaultGroupIfEmpty 完了後に監視を開始することで、グループが存在しない状態で
-            // 新規タブの割り当てがスキップされる競合状態を防ぐ。
-            // TabGroupDao.setTabGroup は INSERT IGNORE + UPDATE を行うため、
-            // TabPersistenceCoordinator が tab_state 行を作成する前でも割り当てが成功する。
-            viewModelStateFlow.collect { state ->
-                // 表示中プロファイルのタブだけを対象にする。別プロファイルのタブを
-                // 表示中グループへ入れると Cookie の分離と一覧が食い違う
-                val activeProfileId = state.activeProfile?.id ?: return@collect
-                val allTabIds = state.tabStoreState.tabs
-                    .filter { it.profileId == activeProfileId.value }
-                    .map { it.id }
-                    .toSet()
-                val assignedTabIds = state.assignments
-                    .filter { it.groupId.isNotEmpty() }
-                    .map { it.tabId }
-                    .toSet()
-                val unassigned = allTabIds - assignedTabIds
-                val activeGroup = state.groups.getOrNull(state.activeGroupIndex ?: 0)
-                if (unassigned.isEmpty()) return@collect
-                if (activeGroup == null) return@collect
-                unassigned.forEach { tabId ->
-                    tabGroupRepository.assignTabToGroupIfUnassigned(tabId, activeGroup.id)
-                }
-            }
         }
         viewModelScope.launch {
             // 初回: 選択中タブが属するグループを activeGroupIndex に復元する。
@@ -386,19 +356,15 @@ class TabsScreenViewModel(
         }
         val tab = state.tabStoreState.tabs.firstOrNull { it.id == tabId }
         val title = tab?.title.orEmpty().ifBlank { tabId }
-        val groupId = state.assignments
-            .firstOrNull { it.tabId == tabId }
-            ?.groupId
-            ?.takeIf { it.isNotEmpty() }
         val nextSelectedTabId = tabStore.closeTabWithUndo(tabId, nextTabId)
-        eventHandler.trySend { it.onTabClosed(tabId, nextSelectedTabId) }
+        val closedTabGroupId = assignmentMap[tabId]?.let(::TabGroupId)
+        eventHandler.trySend { it.onTabClosed(tabId, closedTabGroupId, nextSelectedTabId) }
         viewModelStateFlow.update {
             it.copy(
                 pendingClosedTab = ViewModelState.PendingClosedTab(
                     tabId = tabId,
                     title = title,
                     wasSelected = wasSelected,
-                    groupId = groupId,
                 ),
             )
         }
@@ -544,8 +510,6 @@ class TabsScreenViewModel(
             val title: String,
             /** 閉じる時点で選択中だったか（Undo 時に選択を戻すための記録） */
             val wasSelected: Boolean,
-            /** 閉じる前に属していたグループ ID（Undo 時に割り当てを復元するための記録） */
-            val groupId: String?,
         )
     }
 }
