@@ -28,7 +28,7 @@ class SitePermissionDialogStateTest {
         givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
 
         val first = requestCamera(HOST)
-        state.confirmCamera(PermissionChoice.AllowOnce)
+        state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.AllowOnce)
         assertTrue(first.await())
 
         val second = requestCamera(HOST)
@@ -41,7 +41,7 @@ class SitePermissionDialogStateTest {
     fun `今回のみ許可はページを離れると再び確認する`() = runBlocking {
         givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
         val first = requestCamera(HOST)
-        state.confirmCamera(PermissionChoice.AllowOnce)
+        state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.AllowOnce)
         first.await()
 
         state.resetCameraForNewPage()
@@ -93,7 +93,7 @@ class SitePermissionDialogStateTest {
     fun `今回のみ許可は別のホストに適用されない`() = runBlocking {
         givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
         val first = requestCamera(HOST)
-        state.confirmCamera(PermissionChoice.AllowOnce)
+        state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.AllowOnce)
         first.await()
 
         val other = requestCamera("other.example.com")
@@ -103,18 +103,34 @@ class SitePermissionDialogStateTest {
     }
 
     @Test
+    fun `差し替わる前の確認への操作は新しい要求に適用しない`() = runBlocking {
+        givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
+        val first = requestCamera(HOST)
+        val firstDialog = checkNotNull(state.cameraDialog)
+        val second = requestCamera("other.example.com")
+
+        state.confirmCamera(firstDialog, PermissionChoice.Allow)
+
+        assertFalse(first.await())
+        assertEquals("other.example.com", state.cameraDialog?.host)
+        coVerify(exactly = 0) { pageCallbacks.onSaveCameraPermission(any(), any()) }
+        state.dismissCamera()
+        assertFalse(second.await())
+    }
+
+    @Test
     fun `許可とブロックはサイト設定へ保存する`() = runBlocking {
         givenCameraPermission(SitePermissionState.SITE_PERMISSION_ASK)
 
         val allowed = requestCamera(HOST)
-        state.confirmCamera(PermissionChoice.Allow)
+        state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.Allow)
         assertTrue(allowed.await())
         coVerify(exactly = 1) {
             pageCallbacks.onSaveCameraPermission(HOST, SitePermissionState.SITE_PERMISSION_ALLOW)
         }
 
         val denied = requestCamera(HOST)
-        state.confirmCamera(PermissionChoice.Deny)
+        state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.Deny)
         assertFalse(denied.await())
         coVerify(exactly = 1) {
             pageCallbacks.onSaveCameraPermission(HOST, SitePermissionState.SITE_PERMISSION_DENY)

@@ -70,8 +70,9 @@ internal class SitePermissionDialogState(
 
     private var cameraAllowedOnceHost: String? = null
 
-    fun confirmCamera(choice: PermissionChoice) {
-        val dialog = cameraDialog ?: return
+    /** 別の要求の確認に差し替わった直後の操作が、表示していなかったサイトの許可にならないよう [dialog] を照合する */
+    fun confirmCamera(dialog: CameraDialog, choice: PermissionChoice) {
+        if (cameraDialog !== dialog) return
         cameraDialog = null
         dialog.onResult(choice)
     }

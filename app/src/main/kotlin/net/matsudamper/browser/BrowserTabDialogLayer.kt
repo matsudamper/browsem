@@ -125,16 +125,19 @@ internal fun BrowserTabDialogLayer(
             host = dialog.host,
             onAllow = {
                 state.sitePermissionDialogState.confirmCamera(
+                    dialog,
                     SitePermissionDialogState.PermissionChoice.Allow,
                 )
             },
             onAllowOnce = {
                 state.sitePermissionDialogState.confirmCamera(
+                    dialog,
                     SitePermissionDialogState.PermissionChoice.AllowOnce,
                 )
             },
             onDeny = {
                 state.sitePermissionDialogState.confirmCamera(
+                    dialog,
                     SitePermissionDialogState.PermissionChoice.Deny,
                 )
             },
