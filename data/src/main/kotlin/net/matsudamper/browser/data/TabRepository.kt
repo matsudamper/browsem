@@ -127,10 +127,7 @@ class TabRepository(context: Context) {
         writeSessionState(tab.tabId, tab.sessionState)
     }
 
-    /**
-     * 既存の所属、[preferredGroupId]、opener の所属、プロファイルのデフォルト（無ければ先頭）の順に選ぶ。
-     * 別プロファイルのグループへ入れると Cookie の分離と一覧が食い違うため、同じプロファイルのものに限る。
-     */
+    /** 別プロファイルのグループへ入れると Cookie の分離と一覧が食い違うため、同じプロファイルのものに限る */
     private suspend fun resolveGroupId(
         tab: PersistedTabState,
         existing: TabStateEntity?,

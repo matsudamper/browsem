@@ -149,7 +149,6 @@ class TabGroupRepositoryImpl(context: Context) : TabGroupRepository {
     }
 
     override suspend fun deleteGroup(groupId: TabGroupId, fallbackGroupId: TabGroupId?) {
-        // 付け替えと削除の間にタブが保存されると、そのタブだけ削除済みのグループを指して残る
         db.withTransaction {
             if (fallbackGroupId != null) {
                 dao.reassignTabsFromGroup(groupId.value, fallbackGroupId.value)
