@@ -52,7 +52,8 @@ class GeckoCameraController(
     init {
         mainScope.launch {
             GeckoCameraCapture.activeCameras
-                .map { cameras -> cameras.lastOrNull() }
+                // どのページが使っているカメラかは分からないため、同時に使われている間は操作させない
+                .map { cameras -> cameras.singleOrNull() }
                 .distinctUntilChanged()
                 .collectLatest { camera ->
                     usage = null
