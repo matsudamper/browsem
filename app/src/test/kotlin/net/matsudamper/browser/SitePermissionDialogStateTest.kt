@@ -1,13 +1,13 @@
 package net.matsudamper.browser
 
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import net.matsudamper.browser.SitePermissionDialogState.PermissionChoice
 import net.matsudamper.browser.data.SitePermissionState
 import org.junit.Assert.assertEquals
