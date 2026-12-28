@@ -95,8 +95,9 @@ internal class SitePermissionDialogState(
      * 「今回のみ許可」はページを離れるまで有効なため、ページの読み込み開始時に呼ぶ。
      * 前のページへの応答が次のページの許可にならないよう、未回答の確認も拒否として閉じる
      */
-    fun resetCameraForNewPage() {
+    fun resetForNewPage() {
         dismissCamera()
+        dismissMissingAppPermissions()
         cameraAllowedOnceHost = null
     }
 

@@ -44,7 +44,7 @@ class SitePermissionDialogStateTest {
         state.confirmCamera(checkNotNull(state.cameraDialog), PermissionChoice.AllowOnce)
         first.await()
 
-        state.resetCameraForNewPage()
+        state.resetForNewPage()
 
         val second = requestCamera(HOST)
         assertNotNull(state.cameraDialog)
@@ -58,7 +58,7 @@ class SitePermissionDialogStateTest {
         val request = requestCamera(HOST)
         assertNotNull(state.cameraDialog)
 
-        state.resetCameraForNewPage()
+        state.resetForNewPage()
 
         assertNull(state.cameraDialog)
         assertFalse(request.await())
@@ -87,6 +87,15 @@ class SitePermissionDialogStateTest {
         request.cancelAndJoin()
 
         assertNull(state.cameraDialog)
+    }
+
+    @Test
+    fun `アプリの権限不足の説明はページを離れると閉じる`() {
+        state.showMissingAppPermissions(listOf(MediaCapturePermission.Camera))
+
+        state.resetForNewPage()
+
+        assertNull(state.missingAppPermissions)
     }
 
     @Test

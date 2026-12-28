@@ -285,7 +285,7 @@ internal class BrowserTabScreenState(
     val sitePermissionDialogState = SitePermissionDialogState(pageCallbacks)
 
     // 前のページの要求への応答が次のページの許可にならないよう、ページ単位でまとめて中断する
-    private val pageMediaPermissionRequests = SupervisorJob(coroutineScope.coroutineContext[Job])
+    private val pagePermissionRequests = SupervisorJob(coroutineScope.coroutineContext[Job])
 
     val downloadState = TabDownloadState(
         coroutineScope = coroutineScope,
@@ -1095,8 +1095,8 @@ internal class BrowserTabScreenState(
         browserTab.faviconBitmap = null
         webAppManifestJson = null
         isFullPageLoadPending = true
-        pageMediaPermissionRequests.cancelChildren()
-        sitePermissionDialogState.resetCameraForNewPage()
+        pagePermissionRequests.cancelChildren()
+        sitePermissionDialogState.resetForNewPage()
     }
 
     override fun onPageStop(success: Boolean) {
@@ -1387,7 +1387,9 @@ internal class BrowserTabScreenState(
             return
         }
         val mediaPermissions = MediaCapturePermission.entries.filter { it.androidPermission in perms }
-        coroutineScope.launch {
+        // Gecko の要求を未解決のまま残さないよう、結果は必ず一度返す
+        val completed = AtomicBoolean(false)
+        val job = coroutineScope.launch(pagePermissionRequests) {
             // サイトの許可は後続の onMediaPermissionRequest で確認する。Gecko はここでの拒否に関わらず
             // メディア要求へ進むため、ここでも確認すると同じ要求でダイアログが二重に表示される。
             // ブロック済みのサイトのために OS の権限を要求しないよう、サイト設定の参照だけ行う
@@ -1395,19 +1397,26 @@ internal class BrowserTabScreenState(
             if (host != null && mediaPermissions.isNotEmpty()) {
                 sitePermissionDialogState.recordRequested(host, mediaPermissions)
                 if (sitePermissionDialogState.isAnyBlocked(host, mediaPermissions)) {
-                    onReject()
+                    if (completed.compareAndSet(false, true)) onReject()
                     return@launch
                 }
             }
-            runCatching {
+            val granted = runCatching {
                 onRequestAndroidPermissions(perms)
-            }.onSuccess { granted ->
+            }.getOrNull()
+            if (granted != null) {
                 val missingPermissions = mediaPermissions.filterNot { it.androidPermission in granted }
                 if (missingPermissions.isNotEmpty()) {
                     sitePermissionDialogState.showMissingAppPermissions(missingPermissions)
                 }
-                if (perms.all { it in granted }) onGrant() else onReject()
-            }.onFailure {
+            }
+            if (completed.compareAndSet(false, true)) {
+                if (granted != null && perms.all { it in granted }) onGrant() else onReject()
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            // ページの移動などで中断された場合は拒否として完了させる
+            if (cause != null && completed.compareAndSet(false, true)) {
                 onReject()
             }
         }
@@ -1425,7 +1434,7 @@ internal class BrowserTabScreenState(
         }
         // Gecko の要求を未解決のまま残さないよう、onResult は必ず一度呼ぶ
         val completed = AtomicBoolean(false)
-        val job = coroutineScope.launch(pageMediaPermissionRequests) {
+        val job = coroutineScope.launch(pagePermissionRequests) {
             val host = extractSiteHost(uri) ?: extractSiteHost(currentPageUrl)
             // カメラとマイクの同時要求は片方でも欠けると Gecko が全体を拒否するため、まとめて可否を決める
             val granted = host != null && resolveMediaCapturePermissions(host, requestedPermissions)
