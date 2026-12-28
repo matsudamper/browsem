@@ -40,6 +40,31 @@ internal fun createCameraLensSteps(cameras: List<CameraSpec>): List<CameraLensSt
         .sortedBy { it.magnification }
 }
 
+/**
+ * 使用中のカメラに対応する倍率を探す。
+ *
+ * 画角が同じ別のカメラに代表させた倍率もあるため、カメラが一致しなければ倍率が最も近いものを返す。
+ *
+ * @param cameras [createCameraLensSteps] に渡したカメラ
+ */
+internal fun List<CameraLensStep>.findCurrentStep(
+    cameras: List<CameraSpec>,
+    cameraId: String,
+    zoomRatio: Float,
+): CameraLensStep {
+    val exactStep = firstOrNull { it.cameraId == cameraId && it.zoomRatio == zoomRatio }
+    if (exactStep != null) return exactStep
+
+    val primaryFocalLength = cameras.first().equivalentFocalLengthMm
+    val focalLength = cameras.first { it.id == cameraId }.equivalentFocalLengthMm
+    val magnification = if (primaryFocalLength != null && focalLength != null) {
+        focalLength / primaryFocalLength * zoomRatio
+    } else {
+        1f
+    }
+    return minBy { abs(it.magnification / magnification - 1f) }
+}
+
 private fun CameraLensStep.hasSimilarMagnification(other: CameraLensStep): Boolean {
     return abs(magnification / other.magnification - 1f) < MIN_MAGNIFICATION_DIFFERENCE
 }

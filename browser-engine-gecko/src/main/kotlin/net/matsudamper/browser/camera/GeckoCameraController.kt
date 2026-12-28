@@ -90,14 +90,18 @@ class GeckoCameraController(
         cameraSpecs: List<CameraSpec>,
     ): Usage? {
         val cameraSpec = cameraSpecs.firstOrNull { it.id == camera.cameraId } ?: return null
-        val steps = createCameraLensSteps(cameraSpecs.filter { it.facing == cameraSpec.facing })
+        val facingCameraSpecs = cameraSpecs.filter { it.facing == cameraSpec.facing }
+        val steps = createCameraLensSteps(facingCameraSpecs)
         return Usage(
             camera = camera,
             cameraSpecs = cameraSpecs,
             facing = cameraSpec.facing,
             steps = steps,
-            selectedStep = steps.firstOrNull { it.cameraId == camera.cameraId && it.zoomRatio == camera.zoomRatio }
-                ?: steps.first { it.magnification == 1f },
+            selectedStep = steps.findCurrentStep(
+                cameras = facingCameraSpecs,
+                cameraId = camera.cameraId,
+                zoomRatio = camera.zoomRatio,
+            ),
             isSwitching = false,
         )
     }
