@@ -52,17 +52,33 @@ internal object HomeScreenIconFetcher {
 
     /** マニフェストの取得や解釈に失敗したら、マニフェストの無いページとして扱う */
     suspend fun fetchManifest(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo {
-        val info = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(FETCH_TIMEOUT_MS.toLong()) {
-                runInterruptible {
-                    fetchManifestBlocking(pageUrl, webAppManifestJson)
-                }
-            }
+        val manifest = runInterruptibleWithTimeout { fetchManifestTextBlocking(pageUrl, webAppManifestJson) }
+        val manifestJson = manifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+        val links = if (manifest != null && manifestJson != null) {
+            WebAppManifestLinks.parse(
+                manifest = manifestJson,
+                manifestUrl = manifest.finalUri.toString(),
+                pageUrl = pageUrl,
+            )
+        } else {
+            null
         }
-        return info ?: WebAppManifestInfo(links = WebAppManifestLinks.ofPage(pageUrl), maskableIcon = null)
+        return WebAppManifestInfo(
+            links = links ?: WebAppManifestLinks.ofPage(pageUrl),
+            // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
+            maskableIcon = manifest?.let { runInterruptibleWithTimeout { fetchMaskableIconBlocking(it) } },
+        )
     }
 
-    private fun fetchManifestBlocking(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo? {
+    private suspend fun <T> runInterruptibleWithTimeout(block: () -> T?): T? {
+        return withContext(Dispatchers.IO) {
+            withTimeoutOrNull(FETCH_TIMEOUT_MS.toLong()) {
+                runInterruptible { block() }
+            }
+        }
+    }
+
+    private fun fetchManifestTextBlocking(pageUrl: String, webAppManifestJson: String?): FetchedText? {
         val pageUri = runCatching { URI(pageUrl) }.getOrNull() ?: return null
         if (!pageUri.isHttpUri() || pageUri.host.isNullOrBlank()) return null
 
@@ -70,31 +86,26 @@ internal object HomeScreenIconFetcher {
             ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
             ?.manifestUrls
             ?.firstOrNull()
-        val manifest = if (webAppManifestJson != null) {
+        return if (webAppManifestJson != null) {
             FetchedText(
                 body = webAppManifestJson,
                 finalUri = manifestUrl?.let { URI(it) } ?: pageUri,
             )
         } else {
             manifestUrl?.let { fetchText(it, MAX_HTML_BYTES) }
-        } ?: return null
-        val manifestJson = runCatching { JSONObject(manifest.body) }.getOrNull() ?: return null
-        return WebAppManifestInfo(
-            links = WebAppManifestLinks.parse(
-                manifest = manifestJson,
-                manifestUrl = manifest.finalUri.toString(),
-                pageUrl = pageUrl,
-            ) ?: WebAppManifestLinks.ofPage(pageUrl),
-            maskableIcon = parseManifestIconCandidates(
-                manifestJson = manifest.body,
-                fallbackBaseUri = manifest.finalUri,
-                source = IconSource.LinkedManifest,
-            )
-                .filter { it.isMaskable }
-                .map { it.withScalableSize() }
-                .sortedByDescending { it.size }
-                .firstNotNullOfOrNull { fetchBitmap(it.url) },
+        }
+    }
+
+    private fun fetchMaskableIconBlocking(manifest: FetchedText): Bitmap? {
+        return parseManifestIconCandidates(
+            manifestJson = manifest.body,
+            fallbackBaseUri = manifest.finalUri,
+            source = IconSource.LinkedManifest,
         )
+            .filter { it.isMaskable }
+            .map { it.withScalableSize() }
+            .sortedByDescending { it.size }
+            .firstNotNullOfOrNull { fetchBitmap(it.url) }
     }
 
     private fun fetchIconBlocking(pageUrl: String, webAppManifestJson: String?): Bitmap? {
