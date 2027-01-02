@@ -66,9 +66,7 @@ class GeckoSurfaceResumeTest {
      * 発火しない。
      *
      * IME 非表示の pause では surface を維持する (PAUSED_KEEP_SURFACE) ため、pause 中も
-     * GeckoView のピクセルを取得でき続ける。過去に ON_PAUSE で常に releaseSession +
-     * INVISIBLE していた頃は、この経路で surface が破棄され GeckoView が白画面化していた
-     * (capturePixels も失敗していた)。本テストはそのデグレを検出する。
+     * GeckoView のピクセルを取得でき続ける。
      */
     @Test
     fun geckoPixelsRemainVisibleWhilePausedWithoutStop() {
@@ -229,11 +227,8 @@ class GeckoSurfaceResumeTest {
     /**
      * フィクスチャページを配信するローカル HTTP サーバー。
      *
-     * 以前は cacheDir に書いた HTML を file: URI で開いていたが、URL バーの
-     * buildUrlFromInput は http(s):// 以外を検索/https 付与として扱うため
-     * `https://file:/...` になり OnLoadError の白いエラーページが表示されていた
-     * (旧「非黒」検証はそれでもパスしていた)。実際にフィクスチャを描画させるため、
-     * AboutBlankNewTabLocationTest と同じローカル HTTP 配信方式を使う。
+     * URL バーの buildUrlFromInput は http(s):// 以外を検索/https 付与として扱うため、
+     * 実際にフィクスチャを描画させるにはローカル HTTP で配信する必要がある。
      */
     private class LocalFixtureServer : AutoCloseable {
         private val serverSocket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))

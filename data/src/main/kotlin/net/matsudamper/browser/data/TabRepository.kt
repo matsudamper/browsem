@@ -16,7 +16,6 @@ class TabRepository(context: Context) {
     private val profileDao = db.profileDao()
 
     // サムネイルはタブの永続データなので、消えうる cacheDir ではなく filesDir に置く。
-    // 以前は cacheDir に保存していたため、旧ディレクトリからのマイグレーションを行う。
     private val thumbnailDir = File(context.filesDir, "tab_thumbnails").apply { mkdirs() }
 
     init {
@@ -34,11 +33,8 @@ class TabRepository(context: Context) {
         }
     }
 
-    // sessionState は GeckoView のセッション状態(履歴・フォーム・スクロール等)を直列化した
-    // 実質 blob で、ヘビーに使われたタブでは Android の CursorWindow 上限(約2MB)を超え、
-    // tab_state の取得時に SQLiteBlobTooBigException でクラッシュする原因になっていた。
-    // そのため DB には保持せず、tabId をファイル名としてファイルへ保存する。
-    // 履歴等を含む永続データなので、消えうる cacheDir ではなく filesDir に置く。
+    // sessionState は Android の CursorWindow 上限(約2MB)を超えうるため、
+    // DB ではなく tabId をファイル名として filesDir 配下へ保存する。
     private val sessionStateDir = File(context.filesDir, "tab_session_states").apply { mkdirs() }
 
     private fun sessionStateFile(tabId: String) = File(sessionStateDir, tabId)

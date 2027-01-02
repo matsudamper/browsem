@@ -124,9 +124,6 @@ class BrowserTabPoliciesTest {
 
     // --- shouldResetTranslationOnLocationChange ---
 
-    /**
-     * 翻訳済みページからフルページロードで別ページへ遷移すると翻訳状態がリセットされることを確認するリグレッション防止テスト。
-     */
     @Test
     fun translationStateIsResetWhenNavigatingToDifferentPage() {
         assertTrue(

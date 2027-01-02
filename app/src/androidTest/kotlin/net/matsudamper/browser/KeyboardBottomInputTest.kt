@@ -23,7 +23,7 @@ import org.mozilla.geckoview.GeckoView
 
 /**
  * ページ下部の入力欄にフォーカスしてキーボードを表示したとき、
- * 入力欄がキーボードに隠れないことを確認する (Issue #674)。
+ * 入力欄がキーボードに隠れないことを確認する。
  *
  * ビューポート下端付近に入力欄を置いたローカルページの入力欄にフォーカスし、
  * IME 表示後に入力欄のアクセシビリティノードの画面座標がキーボード上端より
@@ -32,9 +32,8 @@ import org.mozilla.geckoview.GeckoView
  *
  * テストページは入力欄を文書の末尾に置き、その上に固定 px の長い余白を敷いて
  * ある。下に余白が残っているとスクロールの余地があり、表示領域が縮まなくても
- * Gecko が入力欄を上へ運べてしまう。Issue #674 は「下までスクロールしても
- * 入力欄がキーボードに隠れたまま」という状態なので、スクロール上限で入力欄が
- * 画面下端に来る配置にする必要がある。
+ * Gecko が入力欄を上へ運べてしまうため、スクロール上限で入力欄が画面下端に来る
+ * 配置にする必要がある。
  */
 @RunWith(AndroidJUnit4::class)
 class KeyboardBottomInputTest {
@@ -135,7 +134,7 @@ class KeyboardBottomInputTest {
         val keyboardHeight = waitForStableImeInsetBottom()
         assertTrue("キーボードの高さが安定しない", keyboardHeight > 0)
         // キーボードが画面の大半を覆うのはテスト用 IME の設定ミスであり、
-        // Issue #674 の判定として意味を成さないため区別して落とす。
+        // 検証として意味を成さないため区別して落とす。
         assertTrue(
             "キーボードが画面の大半を覆っている: keyboardHeight=$keyboardHeight screenHeight=${screenHeight()}",
             keyboardHeight < screenHeight() / 2,
@@ -230,7 +229,7 @@ class KeyboardBottomInputTest {
      * ページ内の入力欄にフォーカスが移り IME が表示されるまでタップを繰り返す。
      *
      * ページの読み込みや Gecko の解析が遅れると、URL 更新後もまだ入力欄が
-     * 生成されておらずタップが空振りする。1 回だけのタップだと Issue #674 と
+     * 生成されておらずタップが空振りする。1 回だけのタップだと本来の検証と
      * 無関係に失敗するため、条件を満たすまでタップを再試行する。
      */
     private fun focusBottomInputAndWaitForIme(): Boolean {

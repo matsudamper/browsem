@@ -400,9 +400,6 @@ class BrowserScreenViewModelTest {
 
     @Test
     fun `tabGroupAssignmentsの初回発行前はswipePreviewが空`() = runTest(testDispatcher) {
-        // 実機では Room の Flow が初回値を発行する前に他の Flow が先に走り、
-        // 「グループ未割り当て」と判別不能な状態でスワイプができてしまう不具合があった。
-        // ここでは observeTabGroupAssignments が値を発行しないリポジトリで再現する。
         val tabA = createTab("a")
         val tabB = createTab("b")
         val browserTabsFlow = MutableStateFlow(listOf(tabA, tabB))

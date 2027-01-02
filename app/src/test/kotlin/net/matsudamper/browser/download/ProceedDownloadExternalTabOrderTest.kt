@@ -20,7 +20,7 @@ import org.junit.Test
  * 3. タブ閉鎖コールバック
  *
  * エンキュー前にタブを閉じると rememberCoroutineScope がキャンセルされ、
- * ダウンロードが開始されない不具合が起きる（PR #672 レビュー指摘）。
+ * ダウンロードが開始されない。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProceedDownloadExternalTabOrderTest {
