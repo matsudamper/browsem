@@ -252,7 +252,7 @@ jobs:
             if [[ -n "$fqn" ]]; then
               args+=(--fqn="$fqn")
             fi
-          done <<< "$(printf '%s\\n' "$preview_list" | sort -u)"
+          done <<< "$(sort -u <<< "$preview_list")"
           if [[ ${#args[@]} -eq 0 ]]; then
             echo "No Compose previews found" >&2
             exit 1
