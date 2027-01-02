@@ -1,8 +1,6 @@
 package net.matsudamper.browser
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
@@ -15,24 +13,22 @@ internal class WebAppRenamer(
     private val webAppShortcutManager: WebAppShortcutManager,
     private val webApkManager: WebApkManager,
 ) {
-    // APK の更新確認を待つ間に次の変更を始められるため、先の変更の取り消しが後の変更を上書きしないよう 1 件ずつ行う
-    private val mutex = Mutex()
-
     /**
-     * APK の更新はユーザーが断れるため最後に行い、更新されなければ、確認なしで変えられるショートカットを元の名前に戻す。
+     * APK の更新はユーザーが断れるため、登録名は APK を更新できたときだけ変える。
+     * 更新の確認を待つ間に別の変更が進むこともあるため、確認が終わったらショートカットをその時点の登録名に揃える。
      * @return 変更できなかったら false
      */
-    suspend fun rename(webAppId: WebAppId, title: String): Boolean = mutex.withLock {
-        val currentTitle = webAppRepository.getWebApp(webAppId)?.title
-        if (currentTitle == null || !updateShortcutLabel(webAppId, title)) {
-            false
-        } else if (updateInstalledWebApkLabel(webAppId, title)) {
+    suspend fun rename(webAppId: WebAppId, title: String): Boolean {
+        if (!updateShortcutLabel(webAppId, title)) return false
+        val isApkUpdated = updateInstalledWebApkLabel(webAppId, title)
+        if (isApkUpdated) {
             webAppRepository.renameWebApp(webAppId, title)
-            true
-        } else {
-            updateShortcutLabel(webAppId, currentTitle)
-            false
         }
+        val registeredTitle = webAppRepository.getWebApp(webAppId)?.title
+        if (registeredTitle != null) {
+            updateShortcutLabel(webAppId, registeredTitle)
+        }
+        return isApkUpdated
     }
 
     private suspend fun updateShortcutLabel(webAppId: WebAppId, label: String): Boolean {
