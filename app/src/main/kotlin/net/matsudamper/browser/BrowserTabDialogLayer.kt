@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -1440,142 +1441,160 @@ private fun flattenChoices(
 @Preview(name = "DuplicateDownloadDialog")
 @Composable
 private fun PreviewDuplicateDownloadDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        DuplicateDownloadDialog(
-            state = TabDownloadState.DuplicateDownloadState(
-                url = "https://example.com/file.zip",
-                existingDownload = TabDownloadState.ExistingDownload.Succeeded(
-                    fileName = "file.zip",
-                    fileUri = "content://media/external/downloads/123",
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            DuplicateDownloadDialog(
+                state = TabDownloadState.DuplicateDownloadState(
+                    url = "https://example.com/file.zip",
+                    existingDownload = TabDownloadState.ExistingDownload.Succeeded(
+                        fileName = "file.zip",
+                        fileUri = "content://media/external/downloads/123",
+                    ),
+                    onConfirm = {},
                 ),
                 onConfirm = {},
-            ),
-            onConfirm = {},
-            onCancel = {},
-            onDismiss = {},
-            onOpenFile = {},
-        )
+                onCancel = {},
+                onDismiss = {},
+                onOpenFile = {},
+            )
+        }
     }
 }
 
 @Preview(name = "DuplicateDownloadDialogInProgress")
 @Composable
 private fun PreviewDuplicateDownloadDialogInProgress() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        DuplicateDownloadDialog(
-            state = TabDownloadState.DuplicateDownloadState(
-                url = "https://example.com/file.zip",
-                existingDownload = TabDownloadState.ExistingDownload.InProgress(
-                    fileName = "file.zip",
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            DuplicateDownloadDialog(
+                state = TabDownloadState.DuplicateDownloadState(
+                    url = "https://example.com/file.zip",
+                    existingDownload = TabDownloadState.ExistingDownload.InProgress(
+                        fileName = "file.zip",
+                    ),
+                    onConfirm = {},
                 ),
                 onConfirm = {},
-            ),
-            onConfirm = {},
-            onCancel = {},
-            onDismiss = {},
-            onOpenFile = {},
-        )
+                onCancel = {},
+                onDismiss = {},
+                onOpenFile = {},
+            )
+        }
     }
 }
 
 @Preview(name = "MissingAppPermissionDialog")
 @Composable
 private fun PreviewMissingAppPermissionDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        MissingAppPermissionDialog(
-            permissionNames = "カメラとマイク",
-            onOpenSettings = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            MissingAppPermissionDialog(
+                permissionNames = "カメラとマイク",
+                onOpenSettings = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "CameraPermissionDialog")
 @Composable
 private fun PreviewCameraPermissionDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        CameraPermissionDialog(
-            host = "www.example.com",
-            onAllow = {},
-            onAllowOnce = {},
-            onDeny = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            CameraPermissionDialog(
+                host = "www.example.com",
+                onAllow = {},
+                onAllowOnce = {},
+                onDeny = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "AutoplayPermissionDialog")
 @Composable
 private fun PreviewAutoplayPermissionDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        AutoplayPermissionDialog(
-            host = "www.example.com",
-            onAllow = {},
-            onAllowOnce = {},
-            onDeny = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            AutoplayPermissionDialog(
+                host = "www.example.com",
+                onAllow = {},
+                onAllowOnce = {},
+                onDeny = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "ExternalAppLaunchDialog")
 @Composable
 private fun PreviewExternalAppLaunchDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        ExternalAppLaunchDialog(
-            appName = "YouTube",
-            sourceUri = "https://www.youtube.com/watch?v=example",
-            onConfirm = {},
-            onCopyLink = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            ExternalAppLaunchDialog(
+                appName = "YouTube",
+                sourceUri = "https://www.youtube.com/watch?v=example",
+                onConfirm = {},
+                onCopyLink = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "AddressSaveDialog")
 @Composable
 private fun PreviewAddressSaveDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        AddressSaveDialog(
-            address = Autocomplete.Address.Builder()
-                .familyName("山田")
-                .givenName("太郎")
-                .postalCode("100-0001")
-                .addressLevel1("東京都")
-                .addressLevel2("千代田区")
-                .streetAddress("千代田1-1")
-                .tel("090-1234-5678")
-                .email("taro@example.com")
-                .build(),
-            onSave = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            AddressSaveDialog(
+                address = Autocomplete.Address.Builder()
+                    .familyName("山田")
+                    .givenName("太郎")
+                    .postalCode("100-0001")
+                    .addressLevel1("東京都")
+                    .addressLevel2("千代田区")
+                    .streetAddress("千代田1-1")
+                    .tel("090-1234-5678")
+                    .email("taro@example.com")
+                    .build(),
+                onSave = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "FormInputSaveDialog")
 @Composable
 private fun PreviewFormInputSaveDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        FormInputSaveDialog(
-            fieldKey = "comment",
-            value = "hello",
-            onSave = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            FormInputSaveDialog(
+                fieldKey = "comment",
+                value = "hello",
+                onSave = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "FormInputSaveDialogEmptyValue")
 @Composable
 private fun PreviewFormInputSaveDialogEmptyValue() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        FormInputSaveDialog(
-            fieldKey = "title",
-            value = "",
-            onSave = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            FormInputSaveDialog(
+                fieldKey = "title",
+                value = "",
+                onSave = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
@@ -1583,45 +1602,51 @@ private fun PreviewFormInputSaveDialogEmptyValue() {
 @Preview(name = "ContextMenuDialogCompact", heightDp = 360, fontScale = 1.3f)
 @Composable
 private fun PreviewContextMenuDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        ContextMenuDialog(
-            menu = BrowserTabScreenState.ContextMenuState.LinkWithImage(
-                url = "https://example.com/very/long/link/path/page.html",
-                imageSrcUrl = "https://example.com/image.png",
-                linkText = "サンプルリンク",
-            ),
-            enableTabUi = true,
-            customTabMode = false,
-            onOpenNewTab = {},
-            onOpenUrl = {},
-            onCopyLink = {},
-            onCopyLinkText = {},
-            onDownloadImage = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            ContextMenuDialog(
+                menu = BrowserTabScreenState.ContextMenuState.LinkWithImage(
+                    url = "https://example.com/very/long/link/path/page.html",
+                    imageSrcUrl = "https://example.com/image.png",
+                    linkText = "サンプルリンク",
+                ),
+                enableTabUi = true,
+                customTabMode = false,
+                onOpenNewTab = {},
+                onOpenUrl = {},
+                onCopyLink = {},
+                onCopyLinkText = {},
+                onDownloadImage = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "DateInputDialog")
 @Composable
 private fun PreviewDateInputDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        DateInputDialog(
-            defaultValue = "2024-06-15",
-            onConfirm = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            DateInputDialog(
+                defaultValue = "2024-06-15",
+                onConfirm = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "TimeInputDialog")
 @Composable
 private fun PreviewTimeInputDialog() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        TimeInputDialog(
-            defaultValue = "14:30",
-            onConfirm = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            TimeInputDialog(
+                defaultValue = "14:30",
+                onConfirm = {},
+                onDismiss = {},
+            )
+        }
     }
 }

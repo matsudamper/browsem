@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.koin.compiler)
-    alias(libs.plugins.paparazzi)
     id("detekt-compose-convention")
     id("gecko-camera-hooks-convention")
     id("instrumentation-failures-report-convention")
@@ -120,18 +119,6 @@ kotlin {
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
-    val hasPaparazziTask = gradle.startParameter.taskNames.any {
-        it.lowercase().contains("paparazzi")
-    }
-    useJUnit {
-        if (hasPaparazziTask) {
-            includeCategories("net.matsudamper.browser.PaparazziTestCategory")
-        } else {
-            excludeCategories("net.matsudamper.browser.PaparazziTestCategory")
-        }
-    }
-    systemProperty("paparazzi.filter", System.getProperty("paparazzi.filter", ""))
-
     // 実行でエラーになるので無効化中
     reports.html.required.set(false)
 }
@@ -202,7 +189,6 @@ dependencies {
 
     testImplementation(libs.junit4)
     testImplementation(libs.mockk)
-    testImplementation(libs.composable.preview.scanner)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     androidTestImplementation(platform(libs.androidx.compose.bom))

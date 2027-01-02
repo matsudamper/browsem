@@ -1,9 +1,11 @@
 package net.matsudamper.browser
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -102,53 +104,59 @@ internal fun AddToHomeScreenDialog(
 @Preview(name = "favicon あり")
 @Composable
 private fun PreviewWithFavicon() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        AddToHomeScreenDialog(
-            url = "https://example.com",
-            title = "Example Site",
-            favicon = null,
-            isIconLoading = false,
-            showShortcutOption = true,
-            onAddWebApp = {},
-            onInstallWebApk = {},
-            onAddShortcut = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            AddToHomeScreenDialog(
+                url = "https://example.com",
+                title = "Example Site",
+                favicon = null,
+                isIconLoading = false,
+                showShortcutOption = true,
+                onAddWebApp = {},
+                onInstallWebApk = {},
+                onAddShortcut = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "登録済みウェブアプリ")
 @Composable
 private fun PreviewRegisteredWebApp() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        AddToHomeScreenDialog(
-            url = "https://example.com",
-            title = "Example",
-            favicon = null,
-            isIconLoading = false,
-            showShortcutOption = false,
-            onAddWebApp = {},
-            onInstallWebApk = {},
-            onAddShortcut = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            AddToHomeScreenDialog(
+                url = "https://example.com",
+                title = "Example",
+                favicon = null,
+                isIconLoading = false,
+                showShortcutOption = false,
+                onAddWebApp = {},
+                onInstallWebApk = {},
+                onAddShortcut = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "タイトルなし")
 @Composable
 private fun PreviewNoTitle() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        AddToHomeScreenDialog(
-            url = "https://example.com/very/long/path?query=value",
-            title = "",
-            favicon = null,
-            isIconLoading = true,
-            showShortcutOption = true,
-            onAddWebApp = {},
-            onInstallWebApk = {},
-            onAddShortcut = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            AddToHomeScreenDialog(
+                url = "https://example.com/very/long/path?query=value",
+                title = "",
+                favicon = null,
+                isIconLoading = true,
+                showShortcutOption = true,
+                onAddWebApp = {},
+                onInstallWebApk = {},
+                onAddShortcut = {},
+                onDismiss = {},
+            )
+        }
     }
 }
