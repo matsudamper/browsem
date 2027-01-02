@@ -1,7 +1,9 @@
 package net.matsudamper.browser
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
@@ -106,32 +108,36 @@ sealed interface DevToolsDialogTestTags {
 @Preview(name = "input フォーカスあり")
 @Composable
 private fun PreviewDevToolsDialogFocused() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        DevToolsDialog(
-            focusedInput = DevToolsWebExtension.FocusedInputInfo(
-                id = "search-box",
-                tagName = "input",
-                type = "text",
-                name = "q",
-            ),
-            onCopyFocusedInputId = {},
-            onOpenNetworkLog = {},
-            onOpenConsole = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            DevToolsDialog(
+                focusedInput = DevToolsWebExtension.FocusedInputInfo(
+                    id = "search-box",
+                    tagName = "input",
+                    type = "text",
+                    name = "q",
+                ),
+                onCopyFocusedInputId = {},
+                onOpenNetworkLog = {},
+                onOpenConsole = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Preview(name = "フォーカスなし")
 @Composable
 private fun PreviewDevToolsDialogNoFocus() {
-    BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        DevToolsDialog(
-            focusedInput = null,
-            onCopyFocusedInputId = {},
-            onOpenNetworkLog = {},
-            onOpenConsole = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
+            DevToolsDialog(
+                focusedInput = null,
+                onCopyFocusedInputId = {},
+                onOpenNetworkLog = {},
+                onOpenConsole = {},
+                onDismiss = {},
+            )
+        }
     }
 }

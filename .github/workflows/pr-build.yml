@@ -215,7 +215,7 @@ jobs:
             **/build/reports/tests/testDebugUnitTest/
             **/build/test-results/testDebugUnitTest/
 
-  paparazzi:
+  preview:
     runs-on: ubuntu-latest
 
     steps:
@@ -237,17 +237,35 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      # スナップショット画像はコミットしない方針のため verify はできない。
-      # record で全 @Preview が例外なくレンダリングできることを担保する。
-      - name: Record Paparazzi snapshots
-        run: ./gradlew :app:recordPaparazziDebug
+      - name: Install Android CLI
+        shell: bash
+        run: curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install_root.sh | sudo bash
 
-      - name: Upload Paparazzi snapshots
+      - name: Render Compose previews
+        shell: bash
+        env:
+          CI_ABI_FILTER: x86_64
+        run: |
+          preview_list=$(android preview list :app --all)
+          args=()
+          while IFS= read -r fqn; do
+            if [[ -n "$fqn" ]]; then
+              args+=(--fqn="$fqn")
+            fi
+          done <<< "$(printf '%s\\n' "$preview_list" | sort -u)"
+          if [[ ${#args[@]} -eq 0 ]]; then
+            echo "No Compose previews found" >&2
+            exit 1
+          fi
+          mkdir -p app/build/preview-snapshots
+          android preview render :app "${args[@]}" --output=app/build/preview-snapshots
+
+      - name: Upload Compose previews
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paparazzi-snapshots
-          path: app/src/test/snapshots/images
+          name: preview-snapshots
+          path: app/build/preview-snapshots
 
   detekt:
     runs-on: ubuntu-latest
