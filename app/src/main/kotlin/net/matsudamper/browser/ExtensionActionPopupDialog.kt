@@ -204,7 +204,7 @@ private fun ExtensionActionPopupContent(
 @Composable
 private fun PreviewExtensionActionPopup() {
     BrowserTheme(themeMode = ThemeMode.THEME_SYSTEM) {
-        // Dialog は Paparazzi で描画できないため、画面中央に置かれた見た目を再現する
+        // GeckoView を含まないポップアップの表示領域を再現する
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,

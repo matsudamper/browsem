@@ -1,7 +1,9 @@
 package net.matsudamper.browser.ui.tabs
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -66,16 +68,18 @@ internal fun MoveTabToGroupDialog(
 @Composable
 @Preview
 private fun PreviewMoveTabToGroupDialog() {
-    BrowserTheme(darkTheme = false) {
-        MoveTabToGroupDialog(
-            groups = listOf(
-                TabGroupData(TabGroupId("g1"), "デフォルト"),
-                TabGroupData(TabGroupId("g2"), "開発"),
-                TabGroupData(TabGroupId("g3"), "調べ物"),
-            ),
-            currentGroupIndex = 0,
-            onGroupSelected = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(darkTheme = false) {
+            MoveTabToGroupDialog(
+                groups = listOf(
+                    TabGroupData(TabGroupId("g1"), "デフォルト"),
+                    TabGroupData(TabGroupId("g2"), "開発"),
+                    TabGroupData(TabGroupId("g3"), "調べ物"),
+                ),
+                currentGroupIndex = 0,
+                onGroupSelected = {},
+                onDismiss = {},
+            )
+        }
     }
 }

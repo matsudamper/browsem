@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -527,35 +528,41 @@ internal val PreviewProfileSwitcherUiState = ProfileSwitcherUiState(
 @Composable
 @Preview
 private fun PreviewProfileManagementDialog() {
-    BrowserTheme(darkTheme = false) {
-        ProfileManagementDialog(
-            uiState = PreviewProfileSwitcherUiState,
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(darkTheme = false) {
+            ProfileManagementDialog(
+                uiState = PreviewProfileSwitcherUiState,
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Composable
 @Preview
 private fun PreviewMoveTabToProfileDialog() {
-    BrowserTheme(darkTheme = false) {
-        MoveTabToProfileDialog(
-            profiles = PreviewProfileSwitcherUiState.profiles,
-            currentProfileId = ProfileId.DEFAULT,
-            onSelect = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(darkTheme = false) {
+            MoveTabToProfileDialog(
+                profiles = PreviewProfileSwitcherUiState.profiles,
+                currentProfileId = ProfileId.DEFAULT,
+                onSelect = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
 @Composable
 @Preview
 private fun PreviewProfileIconPickerDialog() {
-    BrowserTheme(darkTheme = false) {
-        ProfileIconPickerDialog(
-            currentIcon = ProfileIcon.WORK,
-            onIconSelected = {},
-            onDismiss = {},
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserTheme(darkTheme = false) {
+            ProfileIconPickerDialog(
+                currentIcon = ProfileIcon.WORK,
+                onIconSelected = {},
+                onDismiss = {},
+            )
+        }
     }
 }
