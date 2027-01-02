@@ -3,17 +3,17 @@ package net.matsudamper.browser
 import java.util.concurrent.ConcurrentHashMap
 import net.matsudamper.browser.data.WebAppId
 
-/** 画面に表示している、APK から開いたウェブアプリ */
+/** APK のタスクに表示している、ウェブアプリの画面と設定画面 */
 internal class VisibleWebApks {
-    private val webAppIds = ConcurrentHashMap.newKeySet<WebAppId>()
+    private val visibleScreenCounts = ConcurrentHashMap<WebAppId, Int>()
 
     fun onShown(webAppId: WebAppId) {
-        webAppIds.add(webAppId)
+        visibleScreenCounts.merge(webAppId, 1, Int::plus)
     }
 
     fun onHidden(webAppId: WebAppId) {
-        webAppIds.remove(webAppId)
+        visibleScreenCounts.computeIfPresent(webAppId) { _, count -> (count - 1).takeIf { it > 0 } }
     }
 
-    fun isVisible(webAppId: WebAppId): Boolean = webAppId in webAppIds
+    fun isVisible(webAppId: WebAppId): Boolean = visibleScreenCounts.containsKey(webAppId)
 }

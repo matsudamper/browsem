@@ -35,15 +35,9 @@ internal class WebApkShortcutPublisher(private val context: Context) {
 
     private fun createShortcuts(): List<ShortcutInfo> {
         val siteShortcuts = JSONArray(context.readMetadata(WebApkMetadata.SHORTCUTS))
-        val toolbarShortcuts = if (hidesToolbar()) listOf(createToolbarShortcut()) else listOf()
-        // ランチャーは 4 つほどしか表示しないため、アドレスバーを表示する手段が押し出されないようにする
-        val siteShortcutCount = minOf(siteShortcuts.length(), MAX_SHORTCUT_COUNT - toolbarShortcuts.size)
-        return List(siteShortcutCount) { index -> createSiteShortcut(siteShortcuts.getJSONObject(index), index) } + toolbarShortcuts
-    }
-
-    private fun hidesToolbar(): Boolean {
-        val mode = JSONObject(context.readMetadata(WebApkMetadata.DISPLAY)).optString(WebApkManifestValues.DISPLAY_MODE)
-        return mode != WebApkManifestValues.DISPLAY_MODE_BROWSER
+        // ランチャーは 4 つほどしか表示しないため、設定が押し出されないようにする
+        val siteShortcutCount = minOf(siteShortcuts.length(), MAX_SHORTCUT_COUNT - 1)
+        return List(siteShortcutCount) { index -> createSiteShortcut(siteShortcuts.getJSONObject(index), index) } + createSettingsShortcut()
     }
 
     private fun createSiteShortcut(shortcut: JSONObject, index: Int): ShortcutInfo {
@@ -56,13 +50,13 @@ internal class WebApkShortcutPublisher(private val context: Context) {
             .build()
     }
 
-    private fun createToolbarShortcut(): ShortcutInfo {
-        return ShortcutInfo.Builder(context, TOOLBAR_SHORTCUT_ID)
-            .setShortLabel("アドレスバーを表示")
-            .setIcon(iconRenderer.renderAppIcon())
+    private fun createSettingsShortcut(): ShortcutInfo {
+        return ShortcutInfo.Builder(context, SETTINGS_SHORTCUT_ID)
+            .setShortLabel("設定")
+            .setIcon(iconRenderer.renderSettingsIcon())
             .setIntent(
                 createOpenPageIntent(context = context, pageUrl = null)
-                    .setAction(WebApkLaunchActivity.ACTION_SHOW_TOOLBAR),
+                    .setAction(WebApkMetadata.ACTION_OPEN_SETTINGS),
             )
             .setRank(MAX_SHORTCUT_COUNT)
             .build()
@@ -84,6 +78,6 @@ internal class WebApkShortcutPublisher(private val context: Context) {
 
     private companion object {
         private const val MAX_SHORTCUT_COUNT = 4
-        private const val TOOLBAR_SHORTCUT_ID = "show_toolbar"
+        private const val SETTINGS_SHORTCUT_ID = "settings"
     }
 }

@@ -18,7 +18,7 @@ class WebApkHostActivity : WebAppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
-            handleRequestFrom(intent)
+            openLinkFrom(intent)
         }
     }
 
@@ -37,20 +37,17 @@ class WebApkHostActivity : WebAppActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleRequestFrom(intent)
+        openLinkFrom(intent)
     }
 
     override fun findInstalledWebApk(target: WebAppLaunchTarget.Registered): InstalledWebApk? {
         return webApkManager.findInstalled(target.webAppId)
     }
 
-    private fun handleRequestFrom(intent: Intent) {
+    private fun openLinkFrom(intent: Intent) {
         val url = intent.getStringExtra(WebApkMetadata.EXTRA_PAGE_URL)
         if (url != null) {
             openLink(url)
-        }
-        if (intent.getBooleanExtra(WebApkMetadata.EXTRA_SHOW_TOOLBAR, false)) {
-            showToolbar()
         }
     }
 }

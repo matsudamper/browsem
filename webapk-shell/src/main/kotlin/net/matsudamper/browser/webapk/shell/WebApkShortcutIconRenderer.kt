@@ -3,6 +3,7 @@ package net.matsudamper.browser.webapk.shell
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Icon
 
@@ -22,6 +23,17 @@ internal class WebApkShortcutIconRenderer(private val context: Context) {
         }
     }
 
+    fun renderSettingsIcon(): Icon {
+        return render { canvas ->
+            canvas.drawColor(Color.WHITE)
+            val inset = (ICON_SIZE - SETTINGS_MARK_SIZE) / 2
+            val settingsMark = requireNotNull(context.getDrawable(R.drawable.ic_settings)).mutate()
+            settingsMark.setTint(Color.DKGRAY)
+            settingsMark.setBounds(inset, inset, inset + SETTINGS_MARK_SIZE, inset + SETTINGS_MARK_SIZE)
+            settingsMark.draw(canvas)
+        }
+    }
+
     private fun render(draw: (Canvas) -> Unit): Icon {
         val bitmap = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
         draw(Canvas(bitmap))
@@ -30,5 +42,8 @@ internal class WebApkShortcutIconRenderer(private val context: Context) {
 
     private companion object {
         private const val ICON_SIZE = 432
+
+        // アダプティブアイコンで見えるのは、中央の 3 分の 2 だけ
+        private const val SETTINGS_MARK_SIZE = 176
     }
 }

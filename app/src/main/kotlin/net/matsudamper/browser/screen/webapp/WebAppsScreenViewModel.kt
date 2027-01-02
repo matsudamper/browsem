@@ -26,6 +26,7 @@ import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
+import net.matsudamper.browser.ui.settings.webapp.WebAppRenameDialogUiState
 import net.matsudamper.browser.ui.settings.webapp.WebAppsScreenUiState
 
 internal class WebAppsScreenViewModel(
@@ -64,7 +65,7 @@ internal class WebAppsScreenViewModel(
         }
     }
 
-    private val renameDialogListener = object : WebAppsScreenUiState.RenameDialog.Listener {
+    private val renameDialogListener = object : WebAppRenameDialogUiState.Listener {
         override fun onConfirm(title: String) {
             val target = viewModelStateFlow.value.renameTarget ?: return
             viewModelStateFlow.update { it.copy(renameTarget = null) }
@@ -103,7 +104,7 @@ internal class WebAppsScreenViewModel(
                             )
                         },
                         renameDialog = state.renameTarget?.let { target ->
-                            WebAppsScreenUiState.RenameDialog(
+                            WebAppRenameDialogUiState(
                                 currentTitle = target.title,
                                 listener = renameDialogListener,
                             )

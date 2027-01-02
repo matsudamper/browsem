@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,9 +71,6 @@ internal data class WebAppUiState(
         /** アプリの対応アドレスのリンクを開く。別のホストの URL は無視する */
         fun onOpenLink(url: String)
 
-        /** アドレスバーを隠すアプリで、閉じるまでアドレスバーを表示する */
-        fun onShowToolbar()
-
         /** window.open の要求をカスタムタブへ渡し、Gecko へ返すセッションを作成する */
         fun onOpenPopup(uri: String, openerTabId: String): GeckoSession
     }
@@ -110,18 +107,17 @@ internal class WebAppBrowserViewModel(
     )
 
     private val webAppTabFlow = MutableStateFlow<WebAppTab?>(null)
-    private val isToolbarRequestedFlow = MutableStateFlow(false)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val toolbarVisibleFlow: Flow<Boolean> = webAppTabFlow
-        .filterNotNull()
-        .flatMapLatest { tab ->
-            combine(snapshotFlow { tab.browserTab.currentUrl }, isToolbarRequestedFlow) { currentUrl, isRequested ->
-                isRequested || isToolbarRequiredFor(currentUrl)
+    private val visibleTabFlow: Flow<VisibleTab?> = webAppTabFlow.flatMapLatest { tab ->
+        if (tab == null) {
+            flowOf(null)
+        } else {
+            combine(snapshotFlow { tab.browserTab.currentUrl }, observeToolbarSetting(tab)) { currentUrl, toolbarSetting ->
+                VisibleTab(tab = tab, toolbarVisible = isToolbarVisible(url = currentUrl, toolbarSetting = toolbarSetting))
             }
         }
-        .onStart { emit(isToolbarRequiredFor("")) }
-        .distinctUntilChanged()
+    }.distinctUntilChanged()
 
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -156,10 +152,6 @@ internal class WebAppBrowserViewModel(
             }
         }
 
-        override fun onShowToolbar() {
-            isToolbarRequestedFlow.value = true
-        }
-
         override fun onOpenPopup(uri: String, openerTabId: String): GeckoSession {
             return windowOpenCustomTabLauncher.open(uri = uri, openerTabId = openerTabId)
         }
@@ -167,12 +159,11 @@ internal class WebAppBrowserViewModel(
 
     val uiState: StateFlow<WebAppUiState?> = combine(
         settingsRepository.settings,
-        webAppTabFlow,
-        toolbarVisibleFlow,
-    ) { settings, webAppTab, toolbarVisible ->
+        visibleTabFlow,
+    ) { settings, visibleTab ->
         WebAppUiState(
             settings = settings.resolvedBrowserSettings().toBrowserSettingsUiState(),
-            tab = webAppTab?.let { tab ->
+            tab = visibleTab?.let { (tab, toolbarVisible) ->
                 WebAppUiState.Tab(
                     tab = tabUiStateOwner.resolve(tab.browserTab),
                     startUrl = tab.startUrl,
@@ -236,12 +227,25 @@ internal class WebAppBrowserViewModel(
         }
     }
 
-    /** アドレスバーを隠すアプリでも、どのサイトを見ているかわかるよう、サイトが指定した範囲の外では表示する */
-    private fun isToolbarRequiredFor(url: String): Boolean {
+    private fun observeToolbarSetting(tab: WebAppTab): Flow<Boolean?> {
+        val webAppId = tab.launchInfo?.webAppId
+        return if (webAppId == null) {
+            flowOf(null)
+        } else {
+            webAppRepository.observeWebApp(webAppId).map { it?.toolbarVisible }
+        }
+    }
+
+    /**
+     * アドレスバーを隠すアプリでも、どのサイトを見ているかわかるよう、サイトが指定した範囲の外では表示する
+     * @param toolbarSetting 利用者が選んでいなければ null
+     */
+    private fun isToolbarVisible(url: String, toolbarSetting: Boolean?): Boolean {
         val display = launchRequest.webApk?.display
         val scope = launchRequest.webApk?.scope
         return when {
-            display == null || scope == null || display.mode == WebApkDisplayMode.BROWSER -> true
+            display == null || scope == null -> true
+            toolbarSetting ?: display.showsToolbarByDefault() -> true
             !isHttpUri(url) -> false
             else -> !WebAppManifestLinks(startUrl = scope, scope = scope).contains(url)
         }
@@ -454,4 +458,9 @@ private data class WebAppTab(
     val startUrl: String,
     val launchInfo: WebAppLaunchInfo?,
     val registeredTitle: String?,
+)
+
+private data class VisibleTab(
+    val tab: WebAppTab,
+    val toolbarVisible: Boolean,
 )

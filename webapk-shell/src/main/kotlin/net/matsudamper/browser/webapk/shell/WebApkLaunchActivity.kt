@@ -18,22 +18,14 @@ class WebApkLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pageUrl = intent.dataString
-        val showsToolbar = intent.action == ACTION_SHOW_TOOLBAR
-        if (pageUrl == null && !showsToolbar && !isTaskRoot) {
+        val opensSettings = intent.action == WebApkMetadata.ACTION_OPEN_SETTINGS
+        if (pageUrl == null && !opensSettings && !isTaskRoot) {
             // 開いているアプリの上に起動されただけなので、表示中の画面をそのまま見せる
             finish()
             return
         }
         WebApkShortcutPublisher(this).publishIfMissing()
-        val hostIntent = Intent(Intent.ACTION_VIEW, Uri.parse(readMetadata(WebApkMetadata.LAUNCH_URI)))
-            .setClassName(
-                readMetadata(WebApkMetadata.HOST_PACKAGE),
-                readMetadata(WebApkMetadata.HOST_ACTIVITY),
-            )
-            .putExtra(WebApkMetadata.EXTRA_PAGE_URL, pageUrl)
-            .putExtra(WebApkMetadata.EXTRA_SHOW_TOOLBAR, showsToolbar)
-            // 開いている本体の画面があれば、重ねずにその画面へリンクを渡す
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val hostIntent = if (opensSettings) createSettingsIntent() else createHostIntent(pageUrl)
         try {
             startActivity(hostIntent)
         } catch (_: ActivityNotFoundException) {
@@ -42,7 +34,20 @@ class WebApkLaunchActivity : Activity() {
         finish()
     }
 
-    internal companion object {
-        const val ACTION_SHOW_TOOLBAR = "net.matsudamper.browser.webapk.action.SHOW_TOOLBAR"
+    private fun createHostIntent(pageUrl: String?): Intent {
+        return Intent(Intent.ACTION_VIEW, Uri.parse(readMetadata(WebApkMetadata.LAUNCH_URI)))
+            .setClassName(
+                readMetadata(WebApkMetadata.HOST_PACKAGE),
+                readMetadata(WebApkMetadata.HOST_ACTIVITY),
+            )
+            .putExtra(WebApkMetadata.EXTRA_PAGE_URL, pageUrl)
+            // 開いている本体の画面があれば、重ねずにその画面へリンクを渡す
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
+    private fun createSettingsIntent(): Intent {
+        return Intent(WebApkMetadata.ACTION_OPEN_SETTINGS, Uri.parse(readMetadata(WebApkMetadata.LAUNCH_URI)))
+            .setPackage(readMetadata(WebApkMetadata.HOST_PACKAGE))
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

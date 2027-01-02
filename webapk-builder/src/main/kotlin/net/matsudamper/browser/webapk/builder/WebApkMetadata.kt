@@ -19,8 +19,8 @@ object WebApkMetadata {
     /** APK の中身が変わったかを比べるためのハッシュ */
     const val CONTENT_HASH = "net.matsudamper.browser.webapk.CONTENT_HASH"
 
-    /** アドレスバーを隠すアプリで、アドレスバーを表示して開くとき true */
-    const val EXTRA_SHOW_TOOLBAR = "net.matsudamper.browser.webapk.SHOW_TOOLBAR"
+    /** APK が本体に、ウェブアプリの設定画面を開かせる action。data は [LAUNCH_URI] の値 */
+    const val ACTION_OPEN_SETTINGS = "net.matsudamper.browser.webapk.action.OPEN_SETTINGS"
 
     /** 対応アドレスのリンクから開いたとき、APK が本体の Activity へ渡す URL */
     const val EXTRA_PAGE_URL = "net.matsudamper.browser.webapk.PAGE_URL"

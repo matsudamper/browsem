@@ -62,3 +62,6 @@ internal fun WebApkDisplay.requestedOrientation(): Int {
         else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }
+
+/** 利用者が選んでいないときの、サイトの指定によるアドレスバーの表示 */
+internal fun WebApkDisplay.showsToolbarByDefault(): Boolean = mode == WebApkDisplayMode.BROWSER

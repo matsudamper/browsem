@@ -144,6 +144,17 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".WebAppSettingsActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="net.matsudamper.browser.webapk.action.OPEN_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="browsem-webapp" />
+            </intent-filter>
+        </activity>
+
         <!--
             向きの変更などで作り直すと受け取ったログイン情報が消えるため、構成変更は自前で受ける。
         -->

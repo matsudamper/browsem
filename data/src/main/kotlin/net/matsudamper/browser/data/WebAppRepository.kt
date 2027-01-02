@@ -26,6 +26,10 @@ class WebAppRepository(context: Context) {
         return dao.observeWebApps().map { entities -> entities.map { it.toWebAppData() } }
     }
 
+    fun observeWebApp(webAppId: WebAppId): Flow<WebAppData?> {
+        return dao.observeWebApp(webAppId.value).map { it?.toWebAppData() }
+    }
+
     suspend fun getWebApp(webAppId: WebAppId): WebAppData? {
         return dao.getWebApp(webAppId.value)?.toWebAppData()
     }
@@ -39,6 +43,7 @@ class WebAppRepository(context: Context) {
                 startUrl = startUrl,
                 title = title,
                 createdAt = System.currentTimeMillis(),
+                toolbarVisible = null,
             ),
         )
         return webAppId
@@ -52,6 +57,7 @@ class WebAppRepository(context: Context) {
             startUrl = startUrl,
             title = title,
             createdAt = System.currentTimeMillis(),
+            toolbarVisible = null,
         )
         dao.upsertWebApp(entity)
         return entity.toWebAppData()
@@ -59,6 +65,10 @@ class WebAppRepository(context: Context) {
 
     suspend fun renameWebApp(webAppId: WebAppId, title: String) {
         dao.updateTitle(webAppId.value, title)
+    }
+
+    suspend fun setToolbarVisible(webAppId: WebAppId, toolbarVisible: Boolean) {
+        dao.updateToolbarVisible(webAppId.value, toolbarVisible)
     }
 
     suspend fun deleteWebApp(webAppId: WebAppId) {
@@ -122,13 +132,16 @@ class WebAppRepository(context: Context) {
             profileId = ProfileId(profileId),
             startUrl = startUrl,
             title = title,
+            toolbarVisible = toolbarVisible,
         )
     }
 }
 
+/** @param toolbarVisible アドレスバーを表示するか。利用者が選んでいなければ null */
 data class WebAppData(
     val id: WebAppId,
     val profileId: ProfileId,
     val startUrl: String,
     val title: String,
+    val toolbarVisible: Boolean?,
 )

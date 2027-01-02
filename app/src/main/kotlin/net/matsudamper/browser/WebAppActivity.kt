@@ -25,7 +25,6 @@ import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -48,7 +47,6 @@ open class WebAppActivity : ComponentActivity() {
 
     /** まだ開いていないリンク。開く前に Activity が作り直されても失わないよう保存する */
     private val pendingLinkUrl = MutableStateFlow<String?>(null)
-    private val isToolbarRequested = MutableStateFlow(false)
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
 
@@ -63,7 +61,6 @@ open class WebAppActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLinkUrl.value = savedInstanceState?.getString(STATE_PENDING_LINK_URL)
-        isToolbarRequested.value = savedInstanceState?.getBoolean(STATE_TOOLBAR_REQUESTED) == true
         // GeckoRuntime の生成は設定値の読み出しを伴うため、メインスレッドをブロックせずに待つ。
         lifecycleScope.launch {
             val initialized = geckoRuntimeInitializer.initialize()
@@ -111,13 +108,6 @@ open class WebAppActivity : ComponentActivity() {
                 pendingLinkUrl.filterNotNull().collect { url ->
                     pendingLinkUrl.value = null
                     callbacks.onOpenLink(url)
-                }
-            }
-
-            LaunchedEffect(browserViewModel) {
-                isToolbarRequested.filter { it }.collect {
-                    isToolbarRequested.value = false
-                    callbacks.onShowToolbar()
                 }
             }
 
@@ -205,18 +195,12 @@ open class WebAppActivity : ComponentActivity() {
         pendingLinkUrl.value = url
     }
 
-    /** アドレスバーを隠すアプリで、閉じるまでアドレスバーを表示する */
-    protected fun showToolbar() {
-        isToolbarRequested.value = true
-    }
-
     /** @return APK から起動した画面でなければ null */
     internal open fun findInstalledWebApk(target: WebAppLaunchTarget.Registered): InstalledWebApk? = null
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_LINK_URL, pendingLinkUrl.value)
-        outState.putBoolean(STATE_TOOLBAR_REQUESTED, isToolbarRequested.value)
     }
 
     private fun openNewTabInMainBrowser(url: String, referrerUrl: String?) {
@@ -299,6 +283,5 @@ open class WebAppActivity : ComponentActivity() {
 
     private companion object {
         private const val STATE_PENDING_LINK_URL = "pending_link_url"
-        private const val STATE_TOOLBAR_REQUESTED = "toolbar_requested"
     }
 }

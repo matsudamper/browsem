@@ -48,6 +48,7 @@ import net.matsudamper.browser.data.SiteSettingsRepository
 import net.matsudamper.browser.data.TabGroupRepository
 import net.matsudamper.browser.data.TabGroupRepositoryImpl
 import net.matsudamper.browser.data.TabRepository
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.data.address.AddressRepository
 import net.matsudamper.browser.data.crashlog.CrashLogRepository
@@ -96,6 +97,7 @@ import net.matsudamper.browser.screen.sitesettings.SiteSettingsListScreenViewMod
 import net.matsudamper.browser.screen.sitesettings.SiteSettingsScreenParams
 import net.matsudamper.browser.screen.sitesettings.SiteSettingsScreenViewModel
 import net.matsudamper.browser.screen.tab.TabsScreenViewModel
+import net.matsudamper.browser.screen.webapp.WebAppSettingsScreenViewModel
 import net.matsudamper.browser.screen.webapp.WebAppsScreenViewModel
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.translate.TranslationProviderTranslatorApiEngines
@@ -688,6 +690,23 @@ internal fun webAppsScreenViewModel(
         webApkManager = webApkManager,
         webAppApkInstaller = webAppApkInstaller,
         webAppRenamer = webAppRenamer,
+    )
+}
+
+@KoinViewModel
+internal fun webAppSettingsScreenViewModel(
+    @InjectedParam webAppId: WebAppId,
+    webAppRepository: WebAppRepository,
+    webApkManager: WebApkManager,
+    webAppRenamer: WebAppRenamer,
+    settingsRepository: SettingsRepository,
+): WebAppSettingsScreenViewModel {
+    return WebAppSettingsScreenViewModel(
+        webAppId = webAppId,
+        webAppRepository = webAppRepository,
+        webApkManager = webApkManager,
+        webAppRenamer = webAppRenamer,
+        settingsRepository = settingsRepository,
     )
 }
 

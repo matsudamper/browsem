@@ -246,6 +246,31 @@ class TabDatabaseMigrationTest {
         }
     }
 
+    /** v7→v8: web_app への toolbarVisible カラム追加。既存のアプリは未選択になることを確認 */
+    @Test
+    fun migrate7To8() {
+        helper.createDatabase(TEST_DB, 7).apply {
+            execSQL(
+                "INSERT INTO web_app (webAppId, profileId, startUrl, title, createdAt) " +
+                    "VALUES ('a1', 'default', 'https://example.com', 'Example', 1)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            8,
+            true,
+            *TabDatabase.allMigrations(sessionStateDir()),
+        )
+
+        db.query("SELECT title, toolbarVisible FROM web_app").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Example", cursor.getString(0))
+            assertTrue(cursor.isNull(1))
+        }
+    }
+
     /** v1 から最新バージョンまで全マイグレーションを連続適用できることを確認 */
     @Test
     fun migrateAllFrom1() {

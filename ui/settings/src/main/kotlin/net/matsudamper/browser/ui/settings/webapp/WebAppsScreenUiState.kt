@@ -7,7 +7,7 @@ data class WebAppsScreenUiState(
     val isLoading: Boolean,
     val entries: List<EntryItem>,
     val deleteConfirmDialog: DeleteConfirmDialog?,
-    val renameDialog: RenameDialog?,
+    val renameDialog: WebAppRenameDialogUiState?,
 ) {
     @Stable
     data class EntryItem(
@@ -22,18 +22,6 @@ data class WebAppsScreenUiState(
             fun onClickAddToHome()
             fun onClickInstallApk()
             fun onClickDelete()
-        }
-    }
-
-    @Stable
-    data class RenameDialog(
-        val currentTitle: String,
-        val listener: Listener,
-    ) {
-        @Stable
-        interface Listener {
-            fun onConfirm(title: String)
-            fun onDismiss()
         }
     }
 
