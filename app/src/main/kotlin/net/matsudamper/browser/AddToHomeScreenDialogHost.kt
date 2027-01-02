@@ -71,6 +71,7 @@ internal fun AddToHomeScreenDialogController.requestFromPage(
             url = pageUrl,
             title = pageTitle,
             profileId = profileId,
+            webAppManifestJson = webAppManifestJson,
         ),
         webAppManifestJson = webAppManifestJson,
         fallbackFavicon = fallbackFavicon,

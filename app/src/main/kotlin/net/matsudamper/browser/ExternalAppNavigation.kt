@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import java.util.Locale
+import net.matsudamper.browser.feature.webapk.isWebApkPackage
 
 internal data class PendingExternalAppLaunch(
     val sourceUri: String,
@@ -211,7 +212,9 @@ private fun resolveHttpSchemeAction(
     val resolvedActivity = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
 
     return if (resolvedActivity != null &&
-        resolvedActivity.activityInfo.packageName !in browserPackages
+        resolvedActivity.activityInfo.packageName !in browserPackages &&
+        // ウェブアプリの APK はこのブラウザの画面を開くだけなので、開くか確認せずそのまま表示する
+        !context.isWebApkPackage(resolvedActivity.activityInfo.packageName)
     ) {
         // App Links: 非ブラウザアプリが優先的に処理するURL（Play Store、YouTube など）
         val appName = resolvedActivity.loadLabel(packageManager).toString().takeIf { it.isNotBlank() }

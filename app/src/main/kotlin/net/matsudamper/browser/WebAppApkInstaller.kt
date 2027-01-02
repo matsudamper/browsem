@@ -27,18 +27,24 @@ internal class WebAppApkInstaller(
     fun install(target: AddToHomeScreenTarget.NewPage, label: String, favicon: Bitmap?) {
         val title = label.ifBlank { target.url }
         applicationScope.launch {
+            val manifest = HomeScreenIconFetcher.fetchManifest(
+                pageUrl = target.url,
+                webAppManifestJson = target.webAppManifestJson,
+            )
+            val startUrl = manifest.links.startUrl
             val webAppId = webAppRepository.addWebApp(
                 profileId = target.profileId,
-                startUrl = target.url,
+                startUrl = startUrl,
                 title = title,
             )
             val result = installApk(
                 launchInfo = WebAppLaunchInfo(
                     webAppId = webAppId,
-                    startUrl = target.url,
+                    startUrl = startUrl,
                     profileId = target.profileId,
                 ),
                 label = title,
+                manifest = manifest,
                 favicon = favicon,
             )
             if (result !is WebApkInstallResult.Installed && !isPinned(webAppId)) {
@@ -49,13 +55,14 @@ internal class WebAppApkInstaller(
     }
 
     /**
-     * APK の名前は登録済みの名前にする。
+     * APK の名前と開始ページは登録済みのものにする。
      * @param favicon 無ければ起動ページから取得する
      */
     fun install(target: AddToHomeScreenTarget.RegisteredWebApp, favicon: Bitmap?) {
         applicationScope.launch {
             val icon = favicon ?: fetchAddToHomeScreenIcon(pageUrl = target.url)
-            // アイコンの取得中に名前を変えられることがあるため、取得後に読む
+            val manifest = HomeScreenIconFetcher.fetchManifest(pageUrl = target.url, webAppManifestJson = null)
+            // アイコンなどの取得中に名前を変えられることがあるため、取得後に読む
             val title = webAppRepository.getWebApp(target.webAppId)?.title ?: target.title
             val result = installApk(
                 launchInfo = WebAppLaunchInfo(
@@ -64,6 +71,7 @@ internal class WebAppApkInstaller(
                     profileId = target.profileId,
                 ),
                 label = title,
+                manifest = manifest,
                 favicon = icon,
             )
             showResult(result)
@@ -75,12 +83,18 @@ internal class WebAppApkInstaller(
         return withContext(Dispatchers.IO) { webAppId in webAppShortcutManager.pinnedWebAppIds() }
     }
 
-    private suspend fun installApk(launchInfo: WebAppLaunchInfo, label: String, favicon: Bitmap?): WebApkInstallResult {
+    private suspend fun installApk(
+        launchInfo: WebAppLaunchInfo,
+        label: String,
+        manifest: WebAppManifestInfo,
+        favicon: Bitmap?,
+    ): WebApkInstallResult {
         val result = webApkManager.install(
             WebApkInstallRequest(
                 webAppId = launchInfo.webAppId,
                 label = label,
                 launchUri = WebAppLaunchUri.create(launchInfo).toString(),
+                scope = manifest.links.scope,
                 icon = favicon,
             ),
         )

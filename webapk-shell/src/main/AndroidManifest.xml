@@ -19,6 +19,9 @@
         <meta-data
             android:name="net.matsudamper.browser.webapk.LAUNCH_URI"
             android:value="WEBAPK_LAUNCH_URI" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SCOPE"
+            android:value="WEBAPK_SCOPE" />
 
         <activity
             android:name=".WebApkLaunchActivity"
@@ -27,6 +30,23 @@
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WebApkLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="WEBAPK_SCOPE_HOST"
+                    android:pathPrefix="/WEBAPK_SCOPE_PATH"
+                    android:scheme="WEBAPK_SCOPE_SCHEME" />
             </intent-filter>
         </activity>
     </application>

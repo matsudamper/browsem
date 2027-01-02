@@ -1,5 +1,6 @@
 package net.matsudamper.browser.feature.webapk
 
+import android.content.Context
 import java.util.UUID
 import net.matsudamper.browser.data.WebAppId
 
@@ -30,4 +31,9 @@ internal class WebApkPackageNames(hostPackageName: String) {
     private companion object {
         private val UUID_HEX = Regex("([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})")
     }
+}
+
+/** [packageName] が、このブラウザの作ったウェブアプリの APK か */
+fun Context.isWebApkPackage(packageName: String): Boolean {
+    return WebApkPackageNames(hostPackageName = this.packageName).toWebAppId(packageName) != null
 }

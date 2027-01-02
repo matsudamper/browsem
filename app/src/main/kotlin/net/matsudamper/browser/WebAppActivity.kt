@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
@@ -41,6 +42,7 @@ import org.mozilla.geckoview.GeckoRuntime
  */
 open class WebAppActivity : ComponentActivity() {
     private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
+    private val linkUrls = Channel<String>(Channel.UNLIMITED)
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
 
@@ -88,6 +90,10 @@ open class WebAppActivity : ComponentActivity() {
                         }
                     })
                 }
+            }
+
+            LaunchedEffect(browserViewModel) {
+                linkUrls.receiveAsFlow().collect { url -> callbacks.onOpenLink(url) }
             }
 
             BrowserTheme(themeMode = uiState.settings.themeMode) {
@@ -165,6 +171,11 @@ open class WebAppActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 表示中のアプリでリンクを開く。アプリと別のホストの URL は無視する */
+    protected fun openLink(url: String) {
+        linkUrls.trySend(url)
     }
 
     private fun openNewTabInMainBrowser(url: String, referrerUrl: String?) {

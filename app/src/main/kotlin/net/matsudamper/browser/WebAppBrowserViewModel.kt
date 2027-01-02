@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -27,6 +28,7 @@ import net.matsudamper.browser.data.TabRepository
 import net.matsudamper.browser.data.WebAppData
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.data.resolvedBrowserSettings
 import net.matsudamper.browser.data.resolvedHomepageUrl
 import net.matsudamper.browser.feature.media.MediaWebExtension
@@ -57,6 +59,9 @@ internal data class WebAppUiState(
         fun onRetainOpenersOfLivePopups()
 
         fun findTabSecurityInfo(tabId: String): TabSecurityInfo?
+
+        /** アプリの対応アドレスのリンクを開く。別のホストの URL は無視する */
+        fun onOpenLink(url: String)
 
         /** window.open の要求をカスタムタブへ渡し、Gecko へ返すセッションを作成する */
         fun onOpenPopup(uri: String, openerTabId: String): GeckoSession
@@ -115,6 +120,17 @@ internal class WebAppBrowserViewModel(
 
         override fun findTabSecurityInfo(tabId: String): TabSecurityInfo? {
             return browserTabController.findTab(tabId)?.securityInfo
+        }
+
+        override fun onOpenLink(url: String) {
+            viewModelScope.launch {
+                val webAppTab = webAppTabFlow.filterNotNull().first()
+                // exported な Activity は他アプリからも起動されるため、アプリと別のサイトは開かせない
+                val linkUrl = ExternalInitialUrlPolicy.sanitize(url) ?: return@launch
+                val linkHost = extractSiteHost(linkUrl) ?: return@launch
+                if (!linkHost.equals(extractSiteHost(webAppTab.startUrl), ignoreCase = true)) return@launch
+                webAppTab.browserTab.openExternalUrl(linkUrl)
+            }
         }
 
         override fun onOpenPopup(uri: String, openerTabId: String): GeckoSession {

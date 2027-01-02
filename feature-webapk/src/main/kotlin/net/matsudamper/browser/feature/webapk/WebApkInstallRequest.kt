@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import net.matsudamper.browser.data.WebAppId
 
 /**
+ * @param scope この URL で始まるリンクを APK で開けるようにする
  * @param icon 無ければブラウザ本体のアイコンを使う
  */
 data class WebApkInstallRequest(
     val webAppId: WebAppId,
     val label: String,
     val launchUri: String,
+    val scope: String,
     val icon: Bitmap?,
 )
 

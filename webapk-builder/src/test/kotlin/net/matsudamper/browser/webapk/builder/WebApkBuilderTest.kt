@@ -1,6 +1,7 @@
 package net.matsudamper.browser.webapk.builder
 
 import java.io.File
+import java.net.URI
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -31,10 +32,19 @@ class WebApkBuilderTest {
         val strings = BinaryXmlStrings.read(readEntry(apk, "AndroidManifest.xml"))
         assertTrue(
             strings.containsAll(
-                listOf("com.example.webapk", "日本語のアプリ 🎉", "com.example.host", "com.example.host.HostActivity", LAUNCH_URI),
+                listOf(
+                    "com.example.webapk",
+                    "日本語のアプリ 🎉",
+                    "com.example.host",
+                    "com.example.host.HostActivity",
+                    LAUNCH_URI,
+                    "https",
+                    "example.com",
+                    "/アプリ/",
+                ),
             ),
         )
-        assertFalse(strings.any { it.startsWith("WEBAPK_") || it.endsWith(".template") })
+        assertFalse(strings.any { "WEBAPK_" in it || it.endsWith(".template") })
     }
 
     @Test
@@ -82,6 +92,7 @@ class WebApkBuilderTest {
                 hostPackageName = "com.example.host",
                 hostActivityName = "com.example.host.HostActivity",
                 launchUri = LAUNCH_URI,
+                scope = URI("https://Example.com/%E3%82%A2%E3%83%97%E3%83%AA/"),
                 iconForegroundPng = ICON,
             ),
             outputFile = outputFile,

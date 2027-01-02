@@ -183,6 +183,7 @@ dependencies {
     implementation(project(":ui:settings"))
     implementation(project(":ui:tabs"))
     implementation(project(":ui:test-tags"))
+    implementation(project(":webapk-builder"))
     implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)

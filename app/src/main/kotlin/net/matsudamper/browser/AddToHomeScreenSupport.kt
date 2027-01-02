@@ -30,6 +30,7 @@ internal sealed interface AddToHomeScreenTarget {
         override val url: String,
         override val title: String,
         val profileId: ProfileId,
+        val webAppManifestJson: String?,
     ) : AddToHomeScreenTarget
 
     data class RegisteredWebApp(

@@ -17,6 +17,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
+internal data class WebAppManifestInfo(
+    val links: WebAppManifestLinks,
+)
+
 internal object HomeScreenIconFetcher {
     private const val CONNECTION_TIMEOUT_MS = 2500
     private const val FETCH_TIMEOUT_MS = 8000
@@ -43,6 +47,44 @@ internal object HomeScreenIconFetcher {
                 }
             }
         }
+    }
+
+    /** マニフェストの取得や解釈に失敗したら、マニフェストの無いページとして扱う */
+    suspend fun fetchManifest(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo {
+        val info = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(FETCH_TIMEOUT_MS.toLong()) {
+                runInterruptible {
+                    fetchManifestBlocking(pageUrl, webAppManifestJson)
+                }
+            }
+        }
+        return info ?: WebAppManifestInfo(links = WebAppManifestLinks.ofPage(pageUrl))
+    }
+
+    private fun fetchManifestBlocking(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo? {
+        val pageUri = runCatching { URI(pageUrl) }.getOrNull() ?: return null
+        if (!pageUri.isHttpUri() || pageUri.host.isNullOrBlank()) return null
+
+        val manifestUrl = fetchText(pageUri.toString(), MAX_HTML_BYTES)
+            ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
+            ?.manifestUrls
+            ?.firstOrNull()
+        val manifest = if (webAppManifestJson != null) {
+            FetchedText(
+                body = webAppManifestJson,
+                finalUri = manifestUrl?.let { URI(it) } ?: pageUri,
+            )
+        } else {
+            manifestUrl?.let { fetchText(it, MAX_HTML_BYTES) }
+        } ?: return null
+        val manifestJson = runCatching { JSONObject(manifest.body) }.getOrNull() ?: return null
+        return WebAppManifestInfo(
+            links = WebAppManifestLinks.parse(
+                manifest = manifestJson,
+                manifestUrl = manifest.finalUri.toString(),
+                pageUrl = pageUrl,
+            ) ?: WebAppManifestLinks.ofPage(pageUrl),
+        )
     }
 
     private fun fetchIconBlocking(pageUrl: String, webAppManifestJson: String?): Bitmap? {

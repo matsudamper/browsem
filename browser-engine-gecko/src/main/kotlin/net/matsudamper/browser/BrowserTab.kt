@@ -211,6 +211,18 @@ class BrowserTab(
         }
     }
 
+    /** 外部から渡された URL を開く。セッションがまだ開かれていなければ、復元するページの代わりに最初のページとして開く */
+    fun openExternalUrl(url: String) {
+        currentUrl = url
+        if (session.isOpen) {
+            cancelPendingInitialLoad()
+            session.loadUri(url)
+        } else {
+            pendingSessionState = null
+            sessionState = ""
+        }
+    }
+
     private val sessionDelegateHost = BrowserTabSessionDelegateHost(this)
 
     internal fun bindSessionDelegates() {

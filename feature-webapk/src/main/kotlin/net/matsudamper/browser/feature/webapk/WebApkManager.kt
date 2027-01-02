@@ -8,6 +8,8 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 import java.security.GeneralSecurityException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,7 @@ class WebApkManager(
             packageName = packageName,
             label = request.label,
             launchUri = request.launchUri,
+            scope = request.scope,
             renderIcon = {
                 if (icon == null) {
                     WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
@@ -53,10 +56,13 @@ class WebApkManager(
     suspend fun updateLabel(installed: InstalledWebApk, label: String): WebApkInstallResult {
         val launchUri = installed.launchUri
             ?: return WebApkInstallResult.Failed("アプリの起動先がわかりません")
+        val scope = installed.scope
+            ?: return WebApkInstallResult.Failed("APKをインストールし直してください")
         return buildAndInstall(
             packageName = installed.packageName,
             label = label,
             launchUri = launchUri,
+            scope = scope,
             renderIcon = { copyInstalledIcon(installed.packageName) },
         )
     }
@@ -71,6 +77,7 @@ class WebApkManager(
                 packageName = applicationInfo.packageName,
                 label = applicationInfo.loadLabel(packageManager).toString(),
                 launchUri = applicationInfo.metaData?.getString(WebApkMetadata.LAUNCH_URI),
+                scope = applicationInfo.metaData?.getString(WebApkMetadata.SCOPE),
             )
         }
     }
@@ -88,6 +95,7 @@ class WebApkManager(
         packageName: String,
         label: String,
         launchUri: String,
+        scope: String,
         renderIcon: () -> ByteArray,
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
@@ -101,6 +109,7 @@ class WebApkManager(
                         hostPackageName = context.packageName,
                         hostActivityName = hostActivityClass.name,
                         launchUri = launchUri,
+                        scope = URI(scope),
                         iconForegroundPng = renderIcon(),
                     ),
                     outputFile = apk,
@@ -108,6 +117,8 @@ class WebApkManager(
             }
             installer.install(apk = apk, packageName = packageName)
         } catch (e: PackageManager.NameNotFoundException) {
+            WebApkInstallResult.Failed(e.message)
+        } catch (e: URISyntaxException) {
             WebApkInstallResult.Failed(e.message)
         } catch (e: IOException) {
             WebApkInstallResult.Failed(e.message)

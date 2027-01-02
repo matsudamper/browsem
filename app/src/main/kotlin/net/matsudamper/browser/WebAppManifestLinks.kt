@@ -1,0 +1,56 @@
+package net.matsudamper.browser
+
+import java.net.URI
+import java.net.URL
+import org.json.JSONObject
+
+/**
+ * Web App Manifest が指定する開始ページと、アプリとして扱う URL の範囲。
+ *
+ * @param scope この URL で始まるものを範囲とする
+ */
+internal data class WebAppManifestLinks(
+    val startUrl: String,
+    val scope: String,
+) {
+    companion object {
+        /** マニフェストが無いページは、そのページから始め、サイト全体を範囲とする */
+        fun ofPage(pageUrl: String): WebAppManifestLinks = WebAppManifestLinks(
+            startUrl = pageUrl,
+            // クエリに | などを含む URL は URI として解釈できないため、オリジンだけを取り出す
+            scope = URL(pageUrl).let { "${it.protocol}://${it.authority}/" },
+        )
+
+        /**
+         * 仕様に従い、ページと別オリジンの開始ページや、開始ページを含まない範囲は無視する。
+         * @return 開始ページの指定が無いか使えなければ null
+         */
+        fun parse(manifest: JSONObject, manifestUrl: String, pageUrl: String): WebAppManifestLinks? {
+            val startUri = manifest.optString("start_url")
+                .takeIf { it.isNotBlank() }
+                ?.let { resolveHttpUri(manifestUrl, it) }
+                ?.takeIf { isSameOrigin(it, URI(pageUrl)) }
+                ?: return null
+            val scopeUri = manifest.optString("scope")
+                .takeIf { it.isNotBlank() }
+                ?.let { resolveHttpUri(manifestUrl, it) }
+                ?.takeIf { isSameOrigin(it, startUri) && startUri.path.orEmpty().startsWith(it.path.orEmpty()) }
+                ?: startUri.resolve(".")
+            return WebAppManifestLinks(
+                startUrl = startUri.toString(),
+                scope = scopeUri.toString(),
+            )
+        }
+
+        private fun resolveHttpUri(baseUrl: String, url: String): URI? {
+            return runCatching { URI(baseUrl).resolve(url) }
+                .getOrNull()
+                ?.takeIf { isHttpUri(it.toString()) && !it.host.isNullOrBlank() }
+        }
+
+        private fun isSameOrigin(first: URI, second: URI): Boolean {
+            return first.scheme.equals(second.scheme, ignoreCase = true) &&
+                first.rawAuthority.equals(second.rawAuthority, ignoreCase = true)
+        }
+    }
+}

@@ -1,9 +1,12 @@
 package net.matsudamper.browser.webapk.builder
 
+import java.net.URI
+
 /**
  * @param hostPackageName 起動時に開くブラウザ本体のパッケージ名
  * @param hostActivityName 起動時に開くブラウザ本体の Activity のクラス名
  * @param launchUri 本体の Activity へ渡す data
+ * @param scope この URL で始まるリンクを APK で開けるようにする
  * @param iconForegroundPng アダプティブアイコンの前景にする PNG
  */
 class WebApkSpec(
@@ -12,5 +15,6 @@ class WebApkSpec(
     val hostPackageName: String,
     val hostActivityName: String,
     val launchUri: String,
+    val scope: URI,
     val iconForegroundPng: ByteArray,
 )

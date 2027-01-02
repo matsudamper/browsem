@@ -18,14 +18,23 @@ import net.matsudamper.browser.webapk.builder.WebApkMetadata
 class WebApkLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val pageUrl = intent.dataString
+        if (pageUrl == null && !isTaskRoot) {
+            // 開いているアプリの上に起動されただけなので、表示中の画面をそのまま見せる
+            finish()
+            return
+        }
         val metadata = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA).metaData
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(metadata.getString(WebApkMetadata.LAUNCH_URI)))
+        val hostIntent = Intent(Intent.ACTION_VIEW, Uri.parse(metadata.getString(WebApkMetadata.LAUNCH_URI)))
             .setClassName(
                 metadata.getString(WebApkMetadata.HOST_PACKAGE).orEmpty(),
                 metadata.getString(WebApkMetadata.HOST_ACTIVITY).orEmpty(),
             )
+            .putExtra(WebApkMetadata.EXTRA_PAGE_URL, pageUrl)
+            // 開いている本体の画面があれば、重ねずにその画面へリンクを渡す
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         try {
-            startActivity(intent)
+            startActivity(hostIntent)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "ブラウザがインストールされていません", Toast.LENGTH_LONG).show()
         }

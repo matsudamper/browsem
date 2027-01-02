@@ -4,4 +4,5 @@ data class InstalledWebApk(
     val packageName: String,
     val label: String,
     val launchUri: String?,
+    val scope: String?,
 )

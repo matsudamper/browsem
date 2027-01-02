@@ -7,6 +7,10 @@ internal object WebApkTemplate {
     private const val HOST_PACKAGE = "WEBAPK_HOST_PACKAGE"
     private const val HOST_ACTIVITY = "WEBAPK_HOST_ACTIVITY"
     private const val LAUNCH_URI = "WEBAPK_LAUNCH_URI"
+    private const val SCOPE = "WEBAPK_SCOPE"
+    private const val SCOPE_SCHEME = "WEBAPK_SCOPE_SCHEME"
+    private const val SCOPE_HOST = "WEBAPK_SCOPE_HOST"
+    private const val SCOPE_PATH = "/WEBAPK_SCOPE_PATH"
 
     fun manifestReplacements(spec: WebApkSpec): Map<String, String> = mapOf(
         PACKAGE_NAME to spec.packageName,
@@ -14,5 +18,10 @@ internal object WebApkTemplate {
         HOST_PACKAGE to spec.hostPackageName,
         HOST_ACTIVITY to spec.hostActivityName,
         LAUNCH_URI to spec.launchUri,
+        SCOPE to spec.scope.toString(),
+        // intent-filter は大文字と小文字を区別し、パスはデコードした値で照合する
+        SCOPE_SCHEME to spec.scope.scheme.lowercase(),
+        SCOPE_HOST to spec.scope.host.lowercase(),
+        SCOPE_PATH to spec.scope.path.ifEmpty { "/" },
     )
 }
