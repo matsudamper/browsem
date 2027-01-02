@@ -42,11 +42,16 @@ internal class WebApkPackageInstaller(private val context: Context) {
             setAppPackageName(packageName)
         }
         val sessionId = packageInstaller.createSession(params)
-        packageInstaller.openSession(sessionId).use { session ->
-            session.openWrite("base.apk", 0, apk.length()).use { output ->
-                apk.inputStream().use { it.copyTo(output) }
-                session.fsync(output)
+        try {
+            packageInstaller.openSession(sessionId).use { session ->
+                session.openWrite("base.apk", 0, apk.length()).use { output ->
+                    apk.inputStream().use { it.copyTo(output) }
+                    session.fsync(output)
+                }
             }
+        } catch (e: Exception) {
+            packageInstaller.abandonSession(sessionId)
+            throw e
         }
         return sessionId
     }
