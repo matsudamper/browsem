@@ -34,6 +34,10 @@ internal object HomeScreenIconFetcher {
     private const val USER_AGENT = "Mozilla/5.0 (Android) Browsem"
 
     private val linkTagRegex = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val inactiveMarkupRegex = Regex(
+        """<!--.*?-->|<script\b.*?</script\s*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
     private val attributeRegex =
         Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
     private val iconSizeRegex = Regex("""(\d+)x(\d+)""", RegexOption.IGNORE_CASE)
@@ -164,7 +168,7 @@ internal object HomeScreenIconFetcher {
     private fun parseHtmlIconCandidates(html: String, pageUri: URI): HtmlIconCandidates {
         val icons = mutableListOf<IconCandidate>()
         val manifestUrls = mutableListOf<String>()
-        linkTagRegex.findAll(html).forEach { result ->
+        linkTagRegex.findAll(html.replace(inactiveMarkupRegex, "")).forEach { result ->
             val attributes = parseAttributes(result.value)
             val relValues = attributes["rel"]
                 ?.lowercase(Locale.US)
@@ -231,11 +235,7 @@ internal object HomeScreenIconFetcher {
         return buildList {
             for (index in 0 until icons.length()) {
                 val icon = icons.optJSONObject(index) ?: continue
-                val purposeTokens = icon.optString("purpose")
-                    .takeIf { it.isNotBlank() }
-                    ?.lowercase(Locale.US)
-                    ?.split(Regex("""\s+"""))
-                    ?.filter { it.isNotBlank() }
+                val purposeTokens = parseManifestIconPurposes(icon)
                 // purpose が monochrome だけを含む場合はショートカット用途に使えないのでスキップする。
                 // "any monochrome" のように他の用途も含むアイコンは候補として残す。
                 if (purposeTokens != null &&
@@ -462,4 +462,21 @@ internal object HomeScreenIconFetcher {
         Html(priority = 2),
         Fallback(priority = 1),
     }
+}
+
+/**
+ * 取得したままのマニフェストでは空白区切りの文字列、Gecko が解釈したマニフェストでは配列で入っている。
+ * @return 指定が無ければ null
+ */
+internal fun parseManifestIconPurposes(icon: JSONObject): List<String>? {
+    val purposes = icon.optJSONArray("purpose")
+    val text = if (purposes == null) {
+        icon.optString("purpose")
+    } else {
+        List(purposes.length()) { purposes.optString(it) }.joinToString(" ")
+    }
+    return text.lowercase(Locale.US)
+        .split(Regex("""\s+"""))
+        .filter { it.isNotBlank() }
+        .takeIf { it.isNotEmpty() }
 }

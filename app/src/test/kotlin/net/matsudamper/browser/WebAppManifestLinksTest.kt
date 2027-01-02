@@ -33,6 +33,21 @@ class WebAppManifestLinksTest {
     }
 
     @Test
+    fun `既定のポートを省略しているかどうかは区別しない`() {
+        assertEquals(
+            "https://example.com:443/app/",
+            parse("""{"start_url":"https://example.com:443/app/"}""")?.startUrl,
+        )
+    }
+
+    @Test
+    fun `アイコンの用途は文字列でも配列でも読める`() {
+        assertEquals(listOf("any", "maskable"), parseManifestIconPurposes(JSONObject("""{"purpose":"any Maskable"}""")))
+        assertEquals(listOf("maskable"), parseManifestIconPurposes(JSONObject("""{"purpose":["maskable"]}""")))
+        assertNull(parseManifestIconPurposes(JSONObject("{}")))
+    }
+
+    @Test
     fun `開始ページの指定が無ければ使わない`() {
         assertNull(parse("""{"scope":"/"}"""))
     }
