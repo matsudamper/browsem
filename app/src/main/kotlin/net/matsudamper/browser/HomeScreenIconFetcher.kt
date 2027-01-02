@@ -65,7 +65,7 @@ internal object HomeScreenIconFetcher {
 
     /** マニフェストの取得や解釈に失敗したら、マニフェストの無いページとして扱う */
     suspend fun fetchManifest(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo {
-        val manifestTexts = runInterruptibleWithTimeout { fetchManifestTextsBlocking(pageUrl, webAppManifestJson) }
+        val manifestTexts = fetchManifestTexts(pageUrl, webAppManifestJson)
         val manifest = manifestTexts?.manifest
         val manifestJson = manifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
         val links = if (manifest != null && manifestJson != null) {
@@ -125,15 +125,18 @@ internal object HomeScreenIconFetcher {
         }
     }
 
-    private fun fetchManifestTextsBlocking(pageUrl: String, webAppManifestJson: String?): ManifestTexts? {
+    private suspend fun fetchManifestTexts(pageUrl: String, webAppManifestJson: String?): ManifestTexts? {
         val pageUri = runCatching { URI(pageUrl) }.getOrNull() ?: return null
         if (!pageUri.isHttpUri() || pageUri.host.isNullOrBlank()) return null
 
-        val manifestUrl = fetchText(pageUri.toString(), MAX_HTML_BYTES)
-            ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
-            ?.manifestUrls
-            ?.firstOrNull()
-        val originalManifest = manifestUrl?.let { fetchText(it, MAX_HTML_BYTES) }
+        // ページの取得が時間切れになっても Gecko から受け取ったマニフェストは使えるよう、取得だけに制限時間を設ける
+        val manifestUrl = runInterruptibleWithTimeout {
+            fetchText(pageUri.toString(), MAX_HTML_BYTES)
+                ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
+                ?.manifestUrls
+                ?.firstOrNull()
+        }
+        val originalManifest = manifestUrl?.let { url -> runInterruptibleWithTimeout { fetchText(url, MAX_HTML_BYTES) } }
         val manifest = if (webAppManifestJson != null) {
             FetchedText(
                 body = webAppManifestJson,
