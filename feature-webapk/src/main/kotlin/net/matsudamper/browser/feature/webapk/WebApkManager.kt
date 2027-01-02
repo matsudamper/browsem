@@ -31,7 +31,8 @@ class WebApkManager(
 ) {
     private val packageManager = context.packageManager
     private val packageNames = WebApkPackageNames(context.packageName)
-    private val installer = WebApkPackageInstaller(context)
+    private val foregroundActivityStarter = ForegroundActivityStarter(context)
+    private val installer = WebApkPackageInstaller(context, foregroundActivityStarter)
 
     suspend fun install(request: WebApkInstallRequest): WebApkInstallResult {
         val packageName = packageNames.fromWebAppId(request.webAppId)
@@ -83,9 +84,11 @@ class WebApkManager(
             .toSet()
     }
 
-    /** 実際に削除するかは OS の確認画面でユーザーが決める */
-    fun createUninstallIntent(installed: InstalledWebApk): Intent {
-        return Intent(Intent.ACTION_DELETE, Uri.fromParts("package", installed.packageName, null))
+    /** OS の確認画面を開く。実際に削除するかはユーザーが決める */
+    suspend fun requestUninstall(installed: InstalledWebApk) {
+        foregroundActivityStarter.start(
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", installed.packageName, null)),
+        )
     }
 
     private suspend fun buildAndInstall(

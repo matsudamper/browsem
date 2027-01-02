@@ -1,6 +1,5 @@
 package net.matsudamper.browser.screen.webapp
 
-import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.concurrent.TimeUnit
@@ -53,7 +52,7 @@ internal class WebAppsScreenViewModel(
                     webAppRepository.deleteWebApp(target.id)
                     val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(target.id) }
                     if (installedWebApk != null) {
-                        eventHandler.trySend { it.requestUninstall(webApkManager.createUninstallIntent(installedWebApk)) }
+                        webApkManager.requestUninstall(installedWebApk)
                     }
                 } else {
                     eventHandler.trySend { it.onDeleteFailed() }
@@ -213,9 +212,6 @@ internal class WebAppsScreenViewModel(
         /** ランチャーがピン留めに対応していない */
         fun onPinNotSupported()
         fun onRenameFailed()
-
-        /** ウェブアプリの登録を消したので、残っている APK の削除をユーザーに確認する */
-        fun requestUninstall(uninstallIntent: Intent)
 
         /** ランチャーがアイコンの書き換えを拒否したため、削除を中止した（レート制限など） */
         fun onDeleteFailed()

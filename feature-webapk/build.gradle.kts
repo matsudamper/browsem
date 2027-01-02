@@ -28,6 +28,7 @@ androidComponents {
 
 dependencies {
     implementation(libs.androidx.core)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.kotlinx.coroutines.android)
     implementation(project(":data"))
     implementation(project(":webapk-builder"))
