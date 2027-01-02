@@ -15,19 +15,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.AddToHomeScreenTarget
+import net.matsudamper.browser.WebAppApkInstaller
+import net.matsudamper.browser.WebAppRenamer
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.data.ProfileData
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.WebAppData
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
+import net.matsudamper.browser.ui.settings.webapp.WebAppRenameDialogUiState
 import net.matsudamper.browser.ui.settings.webapp.WebAppsScreenUiState
 
 internal class WebAppsScreenViewModel(
     private val webAppRepository: WebAppRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
+    private val webApkManager: WebApkManager,
+    private val webAppApkInstaller: WebAppApkInstaller,
+    private val webAppRenamer: WebAppRenamer,
 ) : ViewModel() {
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -39,6 +47,8 @@ internal class WebAppsScreenViewModel(
             viewModelStateFlow.update { it.copy(deleteTarget = null) }
             // 確定直後に画面を閉じても、アイコンの無効化と DB 削除の途中で止めて登録だけ残さないよう、キャンセルさせない
             viewModelScope.launch(NonCancellable) {
+                // アンインストールはユーザーが断れるため、先に済ませてから登録とアイコンを消す
+                if (!uninstallWebApk(target.id)) return@launch
                 val isDisabled = withContext(Dispatchers.IO) {
                     webAppShortcutManager.disableShortcut(webAppId = target.id, title = target.title)
                 }
@@ -55,19 +65,14 @@ internal class WebAppsScreenViewModel(
         }
     }
 
-    private val renameDialogListener = object : WebAppsScreenUiState.RenameDialog.Listener {
+    private val renameDialogListener = object : WebAppRenameDialogUiState.Listener {
         override fun onConfirm(title: String) {
             val target = viewModelStateFlow.value.renameTarget ?: return
             viewModelStateFlow.update { it.copy(renameTarget = null) }
             // 確定直後に画面を閉じても、アイコンと DB の名前が食い違ったまま止まらないよう、キャンセルさせない
             viewModelScope.launch(NonCancellable) {
-                // 一覧の名前とホームのアイコンの名前を食い違わせないよう、アイコンを書き換えられたときだけ名前を変える
-                val isLabelUpdated = withContext(Dispatchers.IO) {
-                    webAppShortcutManager.updateLabel(webAppId = target.id, label = title)
-                }
-                if (isLabelUpdated) {
-                    webAppRepository.renameWebApp(target.id, title)
-                } else {
+                val isRenamed = webAppRenamer.rename(webAppId = target.id, title = title)
+                if (!isRenamed) {
                     eventHandler.trySend { it.onRenameFailed() }
                 }
             }
@@ -99,7 +104,7 @@ internal class WebAppsScreenViewModel(
                             )
                         },
                         renameDialog = state.renameTarget?.let { target ->
-                            WebAppsScreenUiState.RenameDialog(
+                            WebAppRenameDialogUiState(
                                 currentTitle = target.title,
                                 listener = renameDialogListener,
                             )
@@ -125,8 +130,15 @@ internal class WebAppsScreenViewModel(
         }
     }
 
+    /** @return APK がインストールされているのに削除されなければ false */
+    private suspend fun uninstallWebApk(webAppId: WebAppId): Boolean {
+        val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(webAppId) }
+        return installedWebApk == null || webApkManager.uninstall(installedWebApk)
+    }
+
     /**
      * ホームからアイコンを消されてもアプリには通知されないため、一覧を開いたときにピン留めと突き合わせて消す。
+     * APK としてインストールしたアプリはホームにアイコンが無くても使えるため、インストールされている間は残す。
      * ピン留めに対応していないランチャーではピン留め一覧が常に空になり全件消えてしまうため、突き合わせない。
      *
      * 登録はピン留めの確認ダイアログを出す前に行うため、作成直後の登録はまだピン留めされていないことがある。
@@ -135,8 +147,10 @@ internal class WebAppsScreenViewModel(
     private suspend fun removeUnpinnedWebApps() {
         if (!webAppShortcutManager.isPinSupported()) return
         val createdBefore = System.currentTimeMillis() - PIN_CONFIRMATION_GRACE_MILLIS
-        val pinnedWebAppIds = withContext(Dispatchers.IO) { webAppShortcutManager.pinnedWebAppIds() }
-        webAppRepository.deleteWebAppsExcept(keepWebAppIds = pinnedWebAppIds, createdBefore = createdBefore)
+        val usedWebAppIds = withContext(Dispatchers.IO) {
+            webAppShortcutManager.pinnedWebAppIds() + webApkManager.installedWebAppIds()
+        }
+        webAppRepository.deleteWebAppsExcept(keepWebAppIds = usedWebAppIds, createdBefore = createdBefore)
     }
 
     private fun toEntryItem(webApp: WebAppData, profiles: List<ProfileData>): WebAppsScreenUiState.EntryItem {
@@ -153,16 +167,10 @@ internal class WebAppsScreenViewModel(
                 }
 
                 override fun onClickAddToHome() {
-                    val target = AddToHomeScreenTarget.RegisteredWebApp(
-                        webAppId = webApp.id,
-                        url = webApp.startUrl,
-                        title = webApp.title,
-                        profileId = webApp.profileId,
-                    )
                     viewModelScope.launch {
                         val isPinned = requestPinRegisteredWebAppToHome(
                             webAppShortcutManager = webAppShortcutManager,
-                            target = target,
+                            target = webApp.toAddToHomeScreenTarget(),
                             fallbackFavicon = null,
                         )
                         if (!isPinned) {
@@ -171,10 +179,26 @@ internal class WebAppsScreenViewModel(
                     }
                 }
 
+                override fun onClickInstallApk() {
+                    webAppApkInstaller.install(
+                        target = webApp.toAddToHomeScreenTarget(),
+                        favicon = null,
+                    )
+                }
+
                 override fun onClickDelete() {
                     viewModelStateFlow.update { it.copy(deleteTarget = webApp) }
                 }
             },
+        )
+    }
+
+    private fun WebAppData.toAddToHomeScreenTarget(): AddToHomeScreenTarget.RegisteredWebApp {
+        return AddToHomeScreenTarget.RegisteredWebApp(
+            webAppId = id,
+            url = startUrl,
+            title = title,
+            profileId = profileId,
         )
     }
 

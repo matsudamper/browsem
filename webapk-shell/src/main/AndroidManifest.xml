@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WEBAPK_ で始まる値は :webapk-builder の WebApkTemplate が端末上で置き換える -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/webapk_icon"
+        android:label="WEBAPK_LABEL"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.WebApk.Launch"
+        tools:ignore="HardcodedText">
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.HOST_PACKAGE"
+            android:value="WEBAPK_HOST_PACKAGE" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.HOST_ACTIVITY"
+            android:value="WEBAPK_HOST_ACTIVITY" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.LAUNCH_URI"
+            android:value="WEBAPK_LAUNCH_URI" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SCOPE"
+            android:value="WEBAPK_SCOPE" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SHORTCUTS"
+            android:value="WEBAPK_SHORTCUTS" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SHARE_TARGET"
+            android:value="WEBAPK_SHARE_TARGET" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.DISPLAY"
+            android:value="WEBAPK_DISPLAY" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.CONTENT_HASH"
+            android:value="WEBAPK_CONTENT_HASH" />
+
+        <activity
+            android:name=".WebApkLaunchActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WebApkLinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="WEBAPK_SCOPE_HOST"
+                    android:pathPrefix="/WEBAPK_SCOPE_PATH"
+                    android:scheme="WEBAPK_SCOPE_SCHEME" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WebApkShareActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="WEBAPK_SHARE_INTENT_ACTION" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".WebApkShortcutProvider"
+            android:authorities="WEBAPK_SHORTCUT_AUTHORITY"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+    </application>
+
+</manifest>

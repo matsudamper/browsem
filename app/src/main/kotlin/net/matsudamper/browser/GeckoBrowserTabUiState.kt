@@ -105,6 +105,8 @@ internal data class GeckoBrowserTabUiState(
             onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
         ): Boolean
 
+        fun onInstallWebApk(target: AddToHomeScreenTarget, label: String, favicon: Bitmap?)
+
         /** コンソール画面を開いている間だけ、ページ側の console 出力を転送させる */
         fun onSetConsoleWatching(watching: Boolean)
 
@@ -242,6 +244,7 @@ internal class BrowserTabPageServices(
     val settingsRepository: SettingsRepository,
     val crashLogRepository: CrashLogRepository,
     val webAppShortcutManager: WebAppShortcutManager,
+    val webAppApkInstaller: WebAppApkInstaller,
     val addressRepository: AddressRepository,
     val formInputRepository: FormInputRepository,
     val addressAutofillCoordinator: AddressAutofillCoordinator,
@@ -431,6 +434,18 @@ private class PageCallbacksImpl(
             favicon = favicon,
             onRegisterWebApp = onRegisterWebApp,
         )
+    }
+
+    override fun onInstallWebApk(target: AddToHomeScreenTarget, label: String, favicon: Bitmap?) {
+        when (target) {
+            is AddToHomeScreenTarget.NewPage -> {
+                services.webAppApkInstaller.install(target = target, label = label, favicon = favicon)
+            }
+
+            is AddToHomeScreenTarget.RegisteredWebApp -> {
+                services.webAppApkInstaller.install(target = target, favicon = favicon)
+            }
+        }
     }
 
     override fun onSetConsoleWatching(watching: Boolean) {

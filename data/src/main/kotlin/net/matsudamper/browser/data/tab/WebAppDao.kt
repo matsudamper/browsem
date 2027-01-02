@@ -20,6 +20,12 @@ interface WebAppDao {
     @Query("SELECT * FROM web_app WHERE webAppId = :webAppId")
     suspend fun getWebApp(webAppId: String): WebAppEntity?
 
+    @Query("SELECT * FROM web_app WHERE webAppId = :webAppId")
+    fun observeWebApp(webAppId: String): Flow<WebAppEntity?>
+
+    @Query("UPDATE web_app SET toolbarVisible = :toolbarVisible WHERE webAppId = :webAppId")
+    suspend fun updateToolbarVisible(webAppId: String, toolbarVisible: Boolean)
+
     @Query("UPDATE web_app SET title = :title WHERE webAppId = :webAppId")
     suspend fun updateTitle(webAppId: String, title: String)
 

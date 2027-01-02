@@ -8,14 +8,19 @@ import java.net.URI
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,10 +32,14 @@ import net.matsudamper.browser.data.TabRepository
 import net.matsudamper.browser.data.WebAppData
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.data.extractSiteHost
 import net.matsudamper.browser.data.resolvedBrowserSettings
 import net.matsudamper.browser.data.resolvedHomepageUrl
 import net.matsudamper.browser.feature.media.MediaWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
+import net.matsudamper.browser.feature.webapk.InstalledWebApk
+import net.matsudamper.browser.feature.webapk.WebApkDisplayMode
+import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -48,6 +57,8 @@ internal data class WebAppUiState(
         val pinnedHost: String?,
         val launchInfo: WebAppLaunchInfo?,
         val registeredTitle: String?,
+        val toolbarVisible: Boolean,
+        val systemBarsVisible: Boolean,
     )
 
     @Stable
@@ -56,6 +67,9 @@ internal data class WebAppUiState(
         fun onRetainOpenersOfLivePopups()
 
         fun findTabSecurityInfo(tabId: String): TabSecurityInfo?
+
+        /** アプリの対応アドレスのリンクを開く。別のホストの URL は無視する */
+        fun onOpenLink(url: String)
 
         /** window.open の要求をカスタムタブへ渡し、Gecko へ返すセッションを作成する */
         fun onOpenPopup(uri: String, openerTabId: String): GeckoSession
@@ -69,6 +83,7 @@ internal class WebAppBrowserViewModel(
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
+    private val webApkManager: WebApkManager,
     private val webAuthnCompatStartup: WebAuthnCompatStartup,
     pageServices: BrowserTabPageServices,
     private val runtime: GeckoRuntime,
@@ -93,6 +108,17 @@ internal class WebAppBrowserViewModel(
 
     private val webAppTabFlow = MutableStateFlow<WebAppTab?>(null)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val visibleTabFlow: Flow<VisibleTab?> = webAppTabFlow.flatMapLatest { tab ->
+        if (tab == null) {
+            flowOf(null)
+        } else {
+            combine(snapshotFlow { tab.browserTab.currentUrl }, observeToolbarSetting(tab)) { currentUrl, toolbarSetting ->
+                VisibleTab(tab = tab, toolbarVisible = isToolbarVisible(url = currentUrl, toolbarSetting = toolbarSetting))
+            }
+        }
+    }.distinctUntilChanged()
+
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
     private val windowOpenCustomTabLauncher = WindowOpenCustomTabLauncher(
@@ -115,6 +141,17 @@ internal class WebAppBrowserViewModel(
             return browserTabController.findTab(tabId)?.securityInfo
         }
 
+        override fun onOpenLink(url: String) {
+            viewModelScope.launch {
+                val webAppTab = webAppTabFlow.filterNotNull().first()
+                // exported な Activity は他アプリからも起動されるため、アプリと別のサイトは開かせない
+                val linkUrl = ExternalInitialUrlPolicy.sanitize(url) ?: return@launch
+                val linkHost = extractSiteHost(linkUrl) ?: return@launch
+                if (!linkHost.equals(extractSiteHost(webAppTab.startUrl), ignoreCase = true)) return@launch
+                webAppTab.browserTab.openExternalUrl(linkUrl)
+            }
+        }
+
         override fun onOpenPopup(uri: String, openerTabId: String): GeckoSession {
             return windowOpenCustomTabLauncher.open(uri = uri, openerTabId = openerTabId)
         }
@@ -122,17 +159,19 @@ internal class WebAppBrowserViewModel(
 
     val uiState: StateFlow<WebAppUiState?> = combine(
         settingsRepository.settings,
-        webAppTabFlow,
-    ) { settings, webAppTab ->
+        visibleTabFlow,
+    ) { settings, visibleTab ->
         WebAppUiState(
             settings = settings.resolvedBrowserSettings().toBrowserSettingsUiState(),
-            tab = webAppTab?.let { tab ->
+            tab = visibleTab?.let { (tab, toolbarVisible) ->
                 WebAppUiState.Tab(
                     tab = tabUiStateOwner.resolve(tab.browserTab),
                     startUrl = tab.startUrl,
                     pinnedHost = runCatching { URI(tab.startUrl).host }.getOrNull(),
                     launchInfo = tab.launchInfo,
                     registeredTitle = tab.registeredTitle,
+                    toolbarVisible = toolbarVisible,
+                    systemBarsVisible = toolbarVisible || launchRequest.webApk?.display?.mode != WebApkDisplayMode.FULLSCREEN,
                 )
             },
             callbacks = uiCallbacks,
@@ -185,6 +224,30 @@ internal class WebAppBrowserViewModel(
             } else {
                 eventHandler.trySend { it.relaunch(migratedLaunchInfo) }
             }
+        }
+    }
+
+    private fun observeToolbarSetting(tab: WebAppTab): Flow<Boolean?> {
+        val webAppId = tab.launchInfo?.webAppId
+        return if (webAppId == null) {
+            flowOf(null)
+        } else {
+            webAppRepository.observeWebApp(webAppId).map { it?.toolbarVisible }
+        }
+    }
+
+    /**
+     * アドレスバーを隠すアプリでも、どのサイトを見ているかわかるよう、サイトが指定した範囲の外では表示する
+     * @param toolbarSetting 利用者が選んでいなければ null
+     */
+    private fun isToolbarVisible(url: String, toolbarSetting: Boolean?): Boolean {
+        val display = launchRequest.webApk?.display
+        val scope = launchRequest.webApk?.scope
+        return when {
+            display == null || scope == null -> true
+            toolbarSetting ?: display.showsToolbarByDefault() -> true
+            !isHttpUri(url) -> false
+            else -> !WebAppManifestLinks(startUrl = scope, scope = scope).contains(url)
         }
     }
 
@@ -251,7 +314,7 @@ internal class WebAppBrowserViewModel(
             )
 
             is WebAppLaunchTarget.Registered -> {
-                val webApp = webAppRepository.getWebApp(target.webAppId) ?: restoreFromPinnedShortcut(target)
+                val webApp = webAppRepository.getWebApp(target.webAppId) ?: restoreFromInstalledIcon(target)
                 if (webApp == null) {
                     LaunchDestination.homepage()
                 } else {
@@ -271,19 +334,20 @@ internal class WebAppBrowserViewModel(
     }
 
     /**
-     * 登録の無い ID で起動されたとき、同じ起動 URI のアイコンがホームにあれば、その情報から同じ ID で登録を作り直す。
-     * ピン留めされたアイコン以外（他アプリからの Intent 等）から起動したときは作らない。
+     * 登録の無い ID で起動されたとき、同じ起動 URI のアイコンがホームにあるか APK がインストールされていれば、
+     * その情報から同じ ID で登録を作り直す。それ以外（他アプリからの Intent 等）から起動したときは作らない。
      */
-    private suspend fun restoreFromPinnedShortcut(target: WebAppLaunchTarget.Registered): WebAppData? {
+    private suspend fun restoreFromInstalledIcon(target: WebAppLaunchTarget.Registered): WebAppData? {
         val pageUrl = ExternalInitialUrlPolicy.sanitize(target.pageUrl) ?: return null
-        val shortcut = withContext(Dispatchers.IO) {
-            webAppShortcutManager.findPinnedShortcut(target.launchUri)
+        val title = withContext(Dispatchers.IO) {
+            webAppShortcutManager.findPinnedShortcut(target.launchUri)?.label
+                ?: webApkManager.findInstalled(target.webAppId)?.takeIf { it.launchUri == target.launchUri }?.label
         } ?: return null
         return webAppRepository.restoreWebApp(
             webAppId = target.webAppId,
             profileId = target.profileId,
             startUrl = pageUrl,
-            title = shortcut.label,
+            title = title,
         )
     }
 
@@ -381,10 +445,12 @@ internal class WebAppBrowserViewModel(
 
 /**
  * @param restoresSession プロセス終了後に Recents から Activity が再生成されたときだけ true にし、前回のページ状態を復元する
+ * @param webApk APK から起動した画面でなければ null
  */
 internal data class WebAppLaunchRequest(
     val target: WebAppLaunchTarget?,
     val restoresSession: Boolean,
+    val webApk: InstalledWebApk?,
 )
 
 private data class WebAppTab(
@@ -392,4 +458,9 @@ private data class WebAppTab(
     val startUrl: String,
     val launchInfo: WebAppLaunchInfo?,
     val registeredTitle: String?,
+)
+
+private data class VisibleTab(
+    val tab: WebAppTab,
+    val toolbarVisible: Boolean,
 )

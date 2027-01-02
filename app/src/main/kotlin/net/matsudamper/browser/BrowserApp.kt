@@ -593,6 +593,8 @@ private fun MainBrowserContent(
                                     webAppMode = false,
                                     webAppPinnedHost = null,
                                     webAppLaunchInfo = null,
+                                    toolbarVisible = true,
+                                    systemBarsVisible = true,
                                     webAppRegisteredTitle = null,
                                     onWebAppCrossDomainNavigation = null,
                                     onCloseCustomTab = null,

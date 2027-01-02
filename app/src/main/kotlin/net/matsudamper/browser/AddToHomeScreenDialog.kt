@@ -28,7 +28,7 @@ import net.matsudamper.browser.ui.common.BrowserTheme
 
 /**
  * ホームへの追加方法を選択するダイアログ。
- * ショートカット（ブラウザで開く）とアプリとして追加の2択を提供する。
+ * ショートカット（ブラウザで開く）、アプリのアイコンを追加、APK としてインストールから選ぶ。
  */
 @Composable
 internal fun AddToHomeScreenDialog(
@@ -38,6 +38,7 @@ internal fun AddToHomeScreenDialog(
     isIconLoading: Boolean,
     showShortcutOption: Boolean,
     onAddWebApp: (title: String) -> Unit,
+    onInstallWebApk: (title: String) -> Unit,
     onAddShortcut: (title: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -89,6 +90,12 @@ internal fun AddToHomeScreenDialog(
                 ) {
                     Text(if (showShortcutOption) "アプリ" else "追加")
                 }
+                TextButton(
+                    onClick = { onInstallWebApk(editedTitle) },
+                    enabled = !isIconLoading,
+                ) {
+                    Text("APK")
+                }
             }
         },
     )
@@ -106,6 +113,7 @@ private fun PreviewWithFavicon() {
                 isIconLoading = false,
                 showShortcutOption = true,
                 onAddWebApp = {},
+                onInstallWebApk = {},
                 onAddShortcut = {},
                 onDismiss = {},
             )
@@ -125,6 +133,7 @@ private fun PreviewRegisteredWebApp() {
                 isIconLoading = false,
                 showShortcutOption = false,
                 onAddWebApp = {},
+                onInstallWebApk = {},
                 onAddShortcut = {},
                 onDismiss = {},
             )
@@ -144,6 +153,7 @@ private fun PreviewNoTitle() {
                 isIconLoading = true,
                 showShortcutOption = true,
                 onAddWebApp = {},
+                onInstallWebApk = {},
                 onAddShortcut = {},
                 onDismiss = {},
             )

@@ -25,8 +25,14 @@ import net.matsudamper.browser.GeckoDownloadManager
 import net.matsudamper.browser.GeckoRuntimeInitializer
 import net.matsudamper.browser.MainBrowserSessionHolder
 import net.matsudamper.browser.MainStartupViewModel
+import net.matsudamper.browser.VisibleWebApks
+import net.matsudamper.browser.WebApkHostActivity
+import net.matsudamper.browser.WebAppApkInstaller
+import net.matsudamper.browser.WebAppApkUpdateWorker
+import net.matsudamper.browser.WebAppApkUpdater
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
+import net.matsudamper.browser.WebAppRenamer
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.WebAuthnCompatStartup
 import net.matsudamper.browser.WebExtensionActionController
@@ -42,6 +48,7 @@ import net.matsudamper.browser.data.SiteSettingsRepository
 import net.matsudamper.browser.data.TabGroupRepository
 import net.matsudamper.browser.data.TabGroupRepositoryImpl
 import net.matsudamper.browser.data.TabRepository
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.data.address.AddressRepository
 import net.matsudamper.browser.data.crashlog.CrashLogRepository
@@ -66,6 +73,7 @@ import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
 import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
 import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
+import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.feature.webauthncompat.WebAuthnCompatWebExtension
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
 import net.matsudamper.browser.isGrantedToApp
@@ -89,6 +97,7 @@ import net.matsudamper.browser.screen.sitesettings.SiteSettingsListScreenViewMod
 import net.matsudamper.browser.screen.sitesettings.SiteSettingsScreenParams
 import net.matsudamper.browser.screen.sitesettings.SiteSettingsScreenViewModel
 import net.matsudamper.browser.screen.tab.TabsScreenViewModel
+import net.matsudamper.browser.screen.webapp.WebAppSettingsScreenViewModel
 import net.matsudamper.browser.screen.webapp.WebAppsScreenViewModel
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import net.matsudamper.browser.translate.TranslationProviderTranslatorApiEngines
@@ -370,6 +379,60 @@ internal fun publicSuffixList(context: Context): PublicSuffixList = PublicSuffix
 @Single
 internal fun webAppShortcutManager(context: Context): WebAppShortcutManager = WebAppShortcutManager(context)
 
+@Single
+internal fun webApkManager(context: Context): WebApkManager {
+    return WebApkManager(
+        context = context,
+        hostActivityClass = WebApkHostActivity::class.java,
+    )
+}
+
+@Single
+internal fun webAppRenamer(
+    webAppRepository: WebAppRepository,
+    webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
+): WebAppRenamer {
+    return WebAppRenamer(
+        webAppRepository = webAppRepository,
+        webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
+    )
+}
+
+@Single
+internal fun visibleWebApks(): VisibleWebApks = VisibleWebApks()
+
+@Factory
+internal fun webAppApkUpdater(
+    webApkManager: WebApkManager,
+    webAppRepository: WebAppRepository,
+    visibleWebApks: VisibleWebApks,
+): WebAppApkUpdater {
+    return WebAppApkUpdater(
+        webApkManager = webApkManager,
+        webAppRepository = webAppRepository,
+        visibleWebApks = visibleWebApks,
+    )
+}
+
+@Single
+internal fun webAppApkInstaller(
+    context: Context,
+    applicationCoroutineScope: CoroutineScope,
+    webApkManager: WebApkManager,
+    webAppRepository: WebAppRepository,
+    webAppShortcutManager: WebAppShortcutManager,
+): WebAppApkInstaller {
+    return WebAppApkInstaller(
+        applicationContext = context,
+        applicationScope = applicationCoroutineScope,
+        webApkManager = webApkManager,
+        webAppRepository = webAppRepository,
+        webAppShortcutManager = webAppShortcutManager,
+    )
+}
+
 @Factory
 internal fun geckoDownloadManager(
     context: Context,
@@ -395,6 +458,7 @@ internal fun browserTabPageServices(
     settingsRepository: SettingsRepository,
     crashLogRepository: CrashLogRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webAppApkInstaller: WebAppApkInstaller,
     addressRepository: AddressRepository,
     formInputRepository: FormInputRepository,
     addressAutofillCoordinator: AddressAutofillCoordinator,
@@ -421,6 +485,7 @@ internal fun browserTabPageServices(
         settingsRepository = settingsRepository,
         crashLogRepository = crashLogRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webAppApkInstaller = webAppApkInstaller,
         addressRepository = addressRepository,
         formInputRepository = formInputRepository,
         addressAutofillCoordinator = addressAutofillCoordinator,
@@ -614,11 +679,34 @@ internal fun webAppsScreenViewModel(
     webAppRepository: WebAppRepository,
     profileRepository: ProfileRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
+    webAppApkInstaller: WebAppApkInstaller,
+    webAppRenamer: WebAppRenamer,
 ): WebAppsScreenViewModel {
     return WebAppsScreenViewModel(
         webAppRepository = webAppRepository,
         profileRepository = profileRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
+        webAppApkInstaller = webAppApkInstaller,
+        webAppRenamer = webAppRenamer,
+    )
+}
+
+@KoinViewModel
+internal fun webAppSettingsScreenViewModel(
+    @InjectedParam webAppId: WebAppId,
+    webAppRepository: WebAppRepository,
+    webApkManager: WebApkManager,
+    webAppRenamer: WebAppRenamer,
+    settingsRepository: SettingsRepository,
+): WebAppSettingsScreenViewModel {
+    return WebAppSettingsScreenViewModel(
+        webAppId = webAppId,
+        webAppRepository = webAppRepository,
+        webApkManager = webApkManager,
+        webAppRenamer = webAppRenamer,
+        settingsRepository = settingsRepository,
     )
 }
 
@@ -769,6 +857,7 @@ internal fun webAppBrowserViewModel(
     settingsRepository: SettingsRepository,
     profileRepository: ProfileRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
     pageServices: BrowserTabPageServices,
@@ -785,6 +874,7 @@ internal fun webAppBrowserViewModel(
         settingsRepository = settingsRepository,
         profileRepository = profileRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
         runtime = runtime,
         mediaWebExtension = mediaWebExtension,
         pageServices = pageServices,
@@ -819,3 +909,11 @@ internal fun downloadWorker(
     workerParameters: WorkerParameters,
     geckoRuntimeInitializer: GeckoRuntimeInitializer,
 ): DownloadWorker = DownloadWorker(context, workerParameters, geckoRuntimeInitializer)
+
+@KoinWorker
+@Qualifier(WebAppApkUpdateWorker::class)
+internal fun webAppApkUpdateWorker(
+    context: Context,
+    workerParameters: WorkerParameters,
+    webAppApkUpdater: WebAppApkUpdater,
+): WebAppApkUpdateWorker = WebAppApkUpdateWorker(context, workerParameters, webAppApkUpdater)

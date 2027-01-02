@@ -15,7 +15,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.matsudamper.browser.feature.webapk.WebApkDisplay
+import net.matsudamper.browser.feature.webapk.WebApkIcon
+import net.matsudamper.browser.feature.webapk.WebApkShareTarget
+import net.matsudamper.browser.feature.webapk.WebApkShortcut
 import org.json.JSONObject
+
+/**
+ * @param iconUrls マニフェストが指定するアプリのアイコン。使いたい順に並ぶ
+ * @param isComplete サイトのマニフェストと、そこで指定された maskable アイコンやショートカットのアイコンを取得できたか
+ */
+internal data class WebAppManifestInfo(
+    val links: WebAppManifestLinks,
+    val maskableIcon: Bitmap?,
+    val shortcuts: List<WebApkShortcut>,
+    val shareTarget: WebApkShareTarget?,
+    val display: WebApkDisplay,
+    val iconUrls: List<String>,
+    val isComplete: Boolean,
+)
 
 internal object HomeScreenIconFetcher {
     private const val CONNECTION_TIMEOUT_MS = 2500
@@ -29,6 +47,10 @@ internal object HomeScreenIconFetcher {
     private const val USER_AGENT = "Mozilla/5.0 (Android) Browsem"
 
     private val linkTagRegex = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val inactiveMarkupRegex = Regex(
+        """<!--.*?-->|<script\b.*?</script\s*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
     private val attributeRegex =
         Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
     private val iconSizeRegex = Regex("""(\d+)x(\d+)""", RegexOption.IGNORE_CASE)
@@ -43,6 +65,113 @@ internal object HomeScreenIconFetcher {
                 }
             }
         }
+    }
+
+    /** マニフェストの取得や解釈に失敗したら、マニフェストの無いページとして扱う */
+    suspend fun fetchManifest(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo {
+        val manifestTexts = fetchManifestTexts(pageUrl, webAppManifestJson)
+        val manifest = manifestTexts?.manifest
+        val manifestJson = manifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+        val links = if (manifest != null && manifestJson != null) {
+            WebAppManifestLinks.parse(
+                manifest = manifestJson,
+                manifestUrl = manifest.finalUri.toString(),
+                pageUrl = pageUrl,
+            )
+        } else {
+            null
+        }
+        val resolvedLinks = links ?: WebAppManifestLinks.ofPage(pageUrl)
+        val originalManifest = manifestTexts?.originalManifest
+        val originalManifestJson = originalManifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+        val originalManifestUrl = originalManifest?.finalUri?.toString().orEmpty()
+        // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
+        val iconCandidates = manifest?.let { parseSortedIconCandidates(it) }.orEmpty()
+        val maskableIconCandidates = iconCandidates.filter { it.isMaskable }
+        val maskableIcon = runInterruptibleWithTimeout {
+            maskableIconCandidates.firstNotNullOfOrNull { fetchBitmap(it.url) }
+        }
+        val shortcuts = originalManifestJson?.let { json ->
+            parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
+                .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
+        }.orEmpty()
+        return WebAppManifestInfo(
+            links = resolvedLinks,
+            maskableIcon = maskableIcon,
+            shortcuts = shortcuts.map { it.shortcut },
+            display = parseManifestDisplay(
+                manifest = manifestJson ?: JSONObject(),
+                hexColorFormat = if (webAppManifestJson == null) ManifestHexColorFormat.CSS else ManifestHexColorFormat.GECKO_VIEW,
+            ),
+            iconUrls = iconCandidates.map { it.url },
+            isComplete = originalManifestJson != null &&
+                (maskableIconCandidates.isEmpty() || maskableIcon != null) &&
+                shortcuts.none { it.isIconMissing },
+            shareTarget = originalManifestJson?.let { json ->
+                parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
+            },
+        )
+    }
+
+    /** @return 取得できなければ null */
+    suspend fun fetchFirstIcon(iconUrls: List<String>): Bitmap? {
+        return runInterruptibleWithTimeout {
+            iconUrls.take(MAX_ICON_FETCH_ATTEMPTS).firstNotNullOfOrNull { fetchBitmap(it) }?.scaleForShortcut()
+        }
+    }
+
+    private suspend fun fetchShortcutIcon(shortcut: WebAppManifestShortcut, manifest: FetchedText): FetchedShortcut {
+        val candidates = parseSortedIconCandidates(manifest.copy(body = shortcut.json.toString()))
+        val icon = runInterruptibleWithTimeout {
+            candidates.firstNotNullOfOrNull { candidate ->
+                fetchBitmap(candidate.url)?.let { WebApkIcon(bitmap = it, isMaskable = candidate.isMaskable) }
+            }
+        }
+        return FetchedShortcut(
+            shortcut = WebApkShortcut(name = shortcut.name, url = shortcut.url, icon = icon),
+            isIconMissing = candidates.isNotEmpty() && icon == null,
+        )
+    }
+
+    private suspend fun <T> runInterruptibleWithTimeout(block: () -> T?): T? {
+        return withContext(Dispatchers.IO) {
+            withTimeoutOrNull(FETCH_TIMEOUT_MS.toLong()) {
+                runInterruptible { block() }
+            }
+        }
+    }
+
+    private suspend fun fetchManifestTexts(pageUrl: String, webAppManifestJson: String?): ManifestTexts? {
+        val pageUri = runCatching { URI(pageUrl) }.getOrNull() ?: return null
+        if (!pageUri.isHttpUri() || pageUri.host.isNullOrBlank()) return null
+
+        // ページの取得が時間切れになっても Gecko から受け取ったマニフェストは使えるよう、取得だけに制限時間を設ける
+        val manifestUrl = runInterruptibleWithTimeout {
+            fetchText(pageUri.toString(), MAX_HTML_BYTES)
+                ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
+                ?.manifestUrls
+                ?.firstOrNull()
+        }
+        val originalManifest = manifestUrl?.let { url -> runInterruptibleWithTimeout { fetchText(url, MAX_HTML_BYTES) } }
+        val manifest = if (webAppManifestJson != null) {
+            FetchedText(
+                body = webAppManifestJson,
+                finalUri = manifestUrl?.let { URI(it) } ?: pageUri,
+            )
+        } else {
+            originalManifest
+        }
+        return manifest?.let { ManifestTexts(manifest = it, originalManifest = originalManifest) }
+    }
+
+    private fun parseSortedIconCandidates(manifest: FetchedText): List<IconCandidate> {
+        return parseManifestIconCandidates(
+            manifestJson = manifest.body,
+            fallbackBaseUri = manifest.finalUri,
+            source = IconSource.LinkedManifest,
+        )
+            .map { it.withScalableSize() }
+            .sortedByDescending { it.size }
     }
 
     private fun fetchIconBlocking(pageUrl: String, webAppManifestJson: String?): Bitmap? {
@@ -101,7 +230,7 @@ internal object HomeScreenIconFetcher {
     private fun parseHtmlIconCandidates(html: String, pageUri: URI): HtmlIconCandidates {
         val icons = mutableListOf<IconCandidate>()
         val manifestUrls = mutableListOf<String>()
-        linkTagRegex.findAll(html).forEach { result ->
+        linkTagRegex.findAll(html.replace(inactiveMarkupRegex, "")).forEach { result ->
             val attributes = parseAttributes(result.value)
             val relValues = attributes["rel"]
                 ?.lowercase(Locale.US)
@@ -134,6 +263,7 @@ internal object HomeScreenIconFetcher {
                     size = effectiveSize,
                     type = attributes["type"],
                     source = IconSource.Html,
+                    isMaskable = false,
                 )
             }
         }
@@ -167,11 +297,7 @@ internal object HomeScreenIconFetcher {
         return buildList {
             for (index in 0 until icons.length()) {
                 val icon = icons.optJSONObject(index) ?: continue
-                val purposeTokens = icon.optString("purpose")
-                    .takeIf { it.isNotBlank() }
-                    ?.lowercase(Locale.US)
-                    ?.split(Regex("""\s+"""))
-                    ?.filter { it.isNotBlank() }
+                val purposeTokens = parseManifestIconPurposes(icon)
                 // purpose が monochrome だけを含む場合はショートカット用途に使えないのでスキップする。
                 // "any monochrome" のように他の用途も含むアイコンは候補として残す。
                 if (purposeTokens != null &&
@@ -189,6 +315,7 @@ internal object HomeScreenIconFetcher {
                         size = parseIconSize(icon.optString("sizes")),
                         type = icon.optString("type").takeIf { it.isNotBlank() },
                         source = source,
+                        isMaskable = purposeTokens != null && "maskable" in purposeTokens,
                     ),
                 )
             }
@@ -210,6 +337,7 @@ internal object HomeScreenIconFetcher {
                     size = 0,
                     type = null,
                     source = IconSource.Fallback,
+                    isMaskable = false,
                 )
             }
         }
@@ -377,6 +505,21 @@ internal object HomeScreenIconFetcher {
         val finalUri: URI,
     )
 
+    /**
+     * @param manifest Gecko が解釈したマニフェスト。無ければ [originalManifest] と同じ
+     * @param originalManifest サイトに置かれたままのマニフェスト。Gecko は shortcuts と share_target を取り除くため、それらはこちらから読む
+     */
+    private data class ManifestTexts(
+        val manifest: FetchedText,
+        val originalManifest: FetchedText?,
+    )
+
+    /** @param isIconMissing アイコンの指定があるのに取得できなかったか */
+    private data class FetchedShortcut(
+        val shortcut: WebApkShortcut,
+        val isIconMissing: Boolean,
+    )
+
     private data class HtmlIconCandidates(
         val icons: List<IconCandidate> = listOf(),
         val manifestUrls: List<String> = listOf(),
@@ -387,6 +530,7 @@ internal object HomeScreenIconFetcher {
         val size: Int,
         val type: String?,
         val source: IconSource,
+        val isMaskable: Boolean,
     )
 
     private enum class IconSource(val priority: Int) {
@@ -395,4 +539,21 @@ internal object HomeScreenIconFetcher {
         Html(priority = 2),
         Fallback(priority = 1),
     }
+}
+
+/**
+ * 取得したままのマニフェストでは空白区切りの文字列、Gecko が解釈したマニフェストでは配列で入っている。
+ * @return 指定が無ければ null
+ */
+internal fun parseManifestIconPurposes(icon: JSONObject): List<String>? {
+    val purposes = icon.optJSONArray("purpose")
+    val text = if (purposes == null) {
+        icon.optString("purpose")
+    } else {
+        List(purposes.length()) { purposes.optString(it) }.joinToString(" ")
+    }
+    return text.lowercase(Locale.US)
+        .split(Regex("""\s+"""))
+        .filter { it.isNotBlank() }
+        .takeIf { it.isNotEmpty() }
 }

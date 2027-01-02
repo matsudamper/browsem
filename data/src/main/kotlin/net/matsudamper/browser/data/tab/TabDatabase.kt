@@ -21,7 +21,7 @@ abstract class TabDatabase : RoomDatabase() {
 
     companion object {
         /** Room の @Database version と連動。バックアップ互換性チェックでも参照する */
-        const val SCHEMA_VERSION: Int = 7
+        const val SCHEMA_VERSION: Int = 8
 
         @Volatile
         private var instance: TabDatabase? = null
@@ -138,6 +138,13 @@ abstract class TabDatabase : RoomDatabase() {
             }
         }
 
+        /** v7→v8: web_app への toolbarVisible カラム追加 */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `web_app` ADD COLUMN `toolbarVisible` INTEGER")
+            }
+        }
+
         /** 全マイグレーション。getInstance とマイグレーションテストで共用する */
         internal fun allMigrations(sessionStateDir: File): Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -146,6 +153,7 @@ abstract class TabDatabase : RoomDatabase() {
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
+            MIGRATION_7_8,
         )
 
         fun getInstance(context: Context): TabDatabase {

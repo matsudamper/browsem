@@ -24,8 +24,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import net.matsudamper.browser.feature.webapk.InstalledWebApk
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
 import net.matsudamper.browser.ui.browser.BrowserContentLoadingIndicator
 import net.matsudamper.browser.ui.common.BrowserTheme
@@ -39,8 +42,11 @@ import org.mozilla.geckoview.GeckoRuntime
  * カスタムタブに近い外観だが、閉じるボタンはなく、バックボタンでブラウザ履歴を遡る。
  * 独立したタスクとして管理され、アプリの履歴（最近使ったアプリ）に残る。
  */
-class WebAppActivity : ComponentActivity() {
+open class WebAppActivity : ComponentActivity() {
     private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
+
+    /** まだ開いていないリンク。開く前に Activity が作り直されても失わないよう保存する */
+    private val pendingLinkUrl = MutableStateFlow<String?>(null)
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
 
@@ -54,6 +60,7 @@ class WebAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingLinkUrl.value = savedInstanceState?.getString(STATE_PENDING_LINK_URL)
         // GeckoRuntime の生成は設定値の読み出しを伴うため、メインスレッドをブロックせずに待つ。
         lifecycleScope.launch {
             val initialized = geckoRuntimeInitializer.initialize()
@@ -64,9 +71,16 @@ class WebAppActivity : ComponentActivity() {
 
         // savedInstanceState があるのは、プロセス終了後に Recents から Activity が再生成されたとき。
         // このときだけ前回のページ状態を復元し、アイコンから新しく起動したときは起動ページから開く。
+        val target = if (intent.action == Intent.ACTION_VIEW) WebAppLaunchUri.parse(intent.data) else null
+        val webApk = if (target is WebAppLaunchTarget.Registered) findInstalledWebApk(target) else null
+        val display = webApk?.display
+        if (display != null) {
+            requestedOrientation = display.requestedOrientation()
+        }
         val launchRequest = WebAppLaunchRequest(
-            target = if (intent.action == Intent.ACTION_VIEW) WebAppLaunchUri.parse(intent.data) else null,
+            target = target,
             restoresSession = savedInstanceState != null,
+            webApk = webApk,
         )
         setContent {
             // ViewModel は GeckoRuntime を必要とするため、初期化を待ってから触る。
@@ -87,6 +101,13 @@ class WebAppActivity : ComponentActivity() {
                             finishAndRemoveTask()
                         }
                     })
+                }
+            }
+
+            LaunchedEffect(browserViewModel) {
+                pendingLinkUrl.filterNotNull().collect { url ->
+                    pendingLinkUrl.value = null
+                    callbacks.onOpenLink(url)
                 }
             }
 
@@ -133,6 +154,8 @@ class WebAppActivity : ComponentActivity() {
                             webAppMode = true,
                             webAppPinnedHost = webAppTab.pinnedHost,
                             webAppLaunchInfo = webAppTab.launchInfo,
+                            toolbarVisible = webAppTab.toolbarVisible,
+                            systemBarsVisible = webAppTab.systemBarsVisible,
                             webAppRegisteredTitle = webAppTab.registeredTitle,
                             onWebAppCrossDomainNavigation = ::openInCustomTab,
                             onCloseCustomTab = null,
@@ -165,6 +188,19 @@ class WebAppActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 表示中のアプリでリンクを開く。アプリと別のホストの URL は無視する */
+    protected fun openLink(url: String) {
+        pendingLinkUrl.value = url
+    }
+
+    /** @return APK から起動した画面でなければ null */
+    internal open fun findInstalledWebApk(target: WebAppLaunchTarget.Registered): InstalledWebApk? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_LINK_URL, pendingLinkUrl.value)
     }
 
     private fun openNewTabInMainBrowser(url: String, referrerUrl: String?) {
@@ -243,5 +279,9 @@ class WebAppActivity : ComponentActivity() {
         pendingDownloadNotificationPermissionDeferred = deferred
         requestDownloadNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         deferred.await()
+    }
+
+    private companion object {
+        private const val STATE_PENDING_LINK_URL = "pending_link_url"
     }
 }

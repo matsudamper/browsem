@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -17,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +63,10 @@ sealed interface WebAppsScreenTestTags {
 
     data class AddToHomeButton(val index: Int) : WebAppsScreenTestTags {
         override val id = "add_to_home_button_$index"
+    }
+
+    data class InstallApkButton(val index: Int) : WebAppsScreenTestTags {
+        override val id = "install_apk_button_$index"
     }
 
     data class OverflowMenuButton(val index: Int) : WebAppsScreenTestTags {
@@ -135,7 +137,10 @@ internal fun WebAppsScreen(
 
     val renameDialog = uiState.renameDialog
     if (renameDialog != null) {
-        WebAppRenameDialog(renameDialog = renameDialog)
+        WebAppRenameDialog(
+            renameDialog = renameDialog,
+            confirmButtonTestTag = WebAppsScreenTestTags.RenameConfirmButton.testTag,
+        )
     }
 
     val deleteConfirmDialog = uiState.deleteConfirmDialog
@@ -143,7 +148,7 @@ internal fun WebAppsScreen(
         AlertDialog(
             onDismissRequest = deleteConfirmDialog.listener::onDismiss,
             title = { Text("確認") },
-            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。") },
+            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。APKをインストールしている場合は、続けて表示されるアンインストールの確認で許可すると削除されます。") },
             confirmButton = {
                 TextButton(
                     onClick = deleteConfirmDialog.listener::onConfirm,
@@ -159,39 +164,6 @@ internal fun WebAppsScreen(
             },
         )
     }
-}
-
-@Composable
-private fun WebAppRenameDialog(renameDialog: WebAppsScreenUiState.RenameDialog) {
-    var text by remember(renameDialog.currentTitle) { mutableStateOf(renameDialog.currentTitle) }
-    AlertDialog(
-        onDismissRequest = renameDialog.listener::onDismiss,
-        title = { Text("名前を変更") },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("名前") },
-                supportingText = { Text("ホームのアイコンの名前も変わります") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { renameDialog.listener.onConfirm(text.trim()) },
-                enabled = text.isNotBlank(),
-                modifier = Modifier.testTag(WebAppsScreenTestTags.RenameConfirmButton.testTag),
-            ) {
-                Text("変更")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = renameDialog.listener::onDismiss) {
-                Text("キャンセル")
-            }
-        },
-    )
 }
 
 @Composable
@@ -249,6 +221,14 @@ private fun WebAppListItem(
                         modifier = Modifier.testTag(WebAppsScreenTestTags.AddToHomeButton(index).testTag),
                     )
                     DropdownMenuItem(
+                        text = { Text("APKとしてインストール") },
+                        onClick = {
+                            overflowMenuExpanded = false
+                            entry.listener.onClickInstallApk()
+                        },
+                        modifier = Modifier.testTag(WebAppsScreenTestTags.InstallApkButton(index).testTag),
+                    )
+                    DropdownMenuItem(
                         text = { Text("削除") },
                         onClick = {
                             overflowMenuExpanded = false
@@ -268,10 +248,11 @@ private fun WebAppListItem(
 private object PreviewEntryListener : WebAppsScreenUiState.EntryItem.Listener {
     override fun onClick() = Unit
     override fun onClickAddToHome() = Unit
+    override fun onClickInstallApk() = Unit
     override fun onClickDelete() = Unit
 }
 
-private object PreviewRenameDialogListener : WebAppsScreenUiState.RenameDialog.Listener {
+private object PreviewRenameDialogListener : WebAppRenameDialogUiState.Listener {
     override fun onConfirm(title: String) = Unit
     override fun onDismiss() = Unit
 }
@@ -356,7 +337,7 @@ private fun PreviewWebAppsScreenRename() {
                 isLoading = false,
                 entries = previewEntries,
                 deleteConfirmDialog = null,
-                renameDialog = WebAppsScreenUiState.RenameDialog(
+                renameDialog = WebAppRenameDialogUiState(
                     currentTitle = "Example",
                     listener = PreviewRenameDialogListener,
                 ),

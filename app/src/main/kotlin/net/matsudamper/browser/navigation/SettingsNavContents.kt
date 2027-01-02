@@ -306,7 +306,7 @@ internal fun WebAppsNavContent(navActions: OuterNavActions) {
         webAppsViewModel.eventHandler.receiveAsFlow().collect { handler ->
             handler(object : WebAppsScreenViewModel.Event {
                 override fun onRenameFailed() {
-                    Toast.makeText(context, "ホームのアイコンの名前を変更できませんでした。時間をおいて再度お試しください", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "アプリの名前を変更できませんでした。時間をおいて再度お試しください", Toast.LENGTH_SHORT).show()
                 }
 
                 override fun onDeleteFailed() {

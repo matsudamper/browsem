@@ -11,4 +11,5 @@ data class WebAppEntity(
     val startUrl: String,
     val title: String,
     val createdAt: Long,
+    val toolbarVisible: Boolean?, // null ならサイトの指定に従う
 )

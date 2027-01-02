@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 起動画面の背景色。:webapk-builder の WebApkTemplate が端末上で置き換えるため、他で使わない値にする -->
+    <color name="webapk_background">#FF01E2F3</color>
+</resources>

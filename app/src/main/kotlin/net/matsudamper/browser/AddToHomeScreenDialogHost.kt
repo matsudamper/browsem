@@ -18,6 +18,7 @@ internal fun AddToHomeScreenDialogHost(
         favicon: Bitmap?,
         onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
     ) -> Boolean,
+    onInstallWebApk: (target: AddToHomeScreenTarget, label: String, favicon: Bitmap?) -> Unit,
     pinWebAppScope: CoroutineScope,
     onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
 ) {
@@ -38,6 +39,10 @@ internal fun AddToHomeScreenDialogHost(
                     Toast.makeText(context, "ランチャーがショートカット追加に対応していません", Toast.LENGTH_SHORT).show()
                 }
             }
+            controller.dismiss()
+        },
+        onInstallWebApk = { title ->
+            onInstallWebApk(target, title, dialogState.favicon)
             controller.dismiss()
         },
         onAddShortcut = { title ->
@@ -66,6 +71,7 @@ internal fun AddToHomeScreenDialogController.requestFromPage(
             url = pageUrl,
             title = pageTitle,
             profileId = profileId,
+            webAppManifestJson = webAppManifestJson,
         ),
         webAppManifestJson = webAppManifestJson,
         fallbackFavicon = fallbackFavicon,
