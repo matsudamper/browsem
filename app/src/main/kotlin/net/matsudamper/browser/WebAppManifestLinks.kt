@@ -13,6 +13,11 @@ internal data class WebAppManifestLinks(
     val startUrl: String,
     val scope: String,
 ) {
+    /** クエリに | などを含む URL は URI として解釈できないため、クエリとフラグメントを除いて判定する */
+    fun contains(url: String): Boolean {
+        return resolveInScope(baseUrl = scope, url = url.substringBefore('#').substringBefore('?')) != null
+    }
+
     /** @return 範囲の外か、URL として使えなければ null */
     fun resolveInScope(baseUrl: String, url: String): String? {
         val uri = url.takeIf { it.isNotBlank() }?.let { resolveHttpUri(baseUrl, it) }

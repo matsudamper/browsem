@@ -2,7 +2,9 @@ package net.matsudamper.browser
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,6 +73,15 @@ class WebAppManifestLinksTest {
 
         assertEquals("https://example.com/app/new", links.resolveInScope("https://example.com/", "/app/new"))
         assertNull(links.resolveInScope("https://example.com/", "/other"))
+    }
+
+    @Test
+    fun `クエリに関係なく範囲の内外を判定する`() {
+        val links = WebAppManifestLinks(startUrl = "https://example.com/app/", scope = "https://example.com/app/")
+
+        assertTrue(links.contains("https://example.com/app/page?q=a|b#c"))
+        assertFalse(links.contains("https://example.com/login"))
+        assertFalse(links.contains("https://other.example.org/app/"))
     }
 
     private fun parse(json: String): WebAppManifestLinks? {

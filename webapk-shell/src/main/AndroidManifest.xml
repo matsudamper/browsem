@@ -8,7 +8,7 @@
         android:icon="@mipmap/webapk_icon"
         android:label="WEBAPK_LABEL"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight"
+        android:theme="@style/Theme.WebApk.Launch"
         tools:ignore="HardcodedText">
         <meta-data
             android:name="net.matsudamper.browser.webapk.HOST_PACKAGE"
@@ -28,6 +28,9 @@
         <meta-data
             android:name="net.matsudamper.browser.webapk.SHARE_TARGET"
             android:value="WEBAPK_SHARE_TARGET" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.DISPLAY"
+            android:value="WEBAPK_DISPLAY" />
 
         <activity
             android:name=".WebApkLaunchActivity"

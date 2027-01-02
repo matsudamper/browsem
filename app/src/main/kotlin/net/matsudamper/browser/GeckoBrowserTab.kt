@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,6 +147,8 @@ internal fun GeckoBrowserTab(
     webAppMode: Boolean,
     webAppPinnedHost: String?,
     webAppLaunchInfo: WebAppLaunchInfo?,
+    toolbarVisible: Boolean,
+    systemBarsVisible: Boolean,
     webAppRegisteredTitle: String?,
     onWebAppCrossDomainNavigation: ((String) -> Unit)?,
     onCloseCustomTab: (() -> Unit)?,
@@ -236,8 +240,9 @@ internal fun GeckoBrowserTab(
     }
 
     if (!view.isInEditMode) {
-        DisposableEffect(state.isFullScreen) {
-            if (!state.isFullScreen) return@DisposableEffect onDispose {}
+        val hidesSystemBars = state.isFullScreen || !systemBarsVisible
+        DisposableEffect(hidesSystemBars) {
+            if (!hidesSystemBars) return@DisposableEffect onDispose {}
             val window = view.findActivity()?.window ?: return@DisposableEffect onDispose {}
             val controller = WindowCompat.getInsetsController(window, view)
             controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -1277,7 +1282,14 @@ internal fun GeckoBrowserTab(
             val cameraControl = cameraControlState?.let { cameraState ->
                 state.createCameraControlUiState(cameraState)
             }
-            if (customTabMode || webAppMode) {
+            if (!toolbarVisible) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(toolbarColors.resolvedToolbarColor)
+                        .windowInsetsTopHeight(WindowInsets.safeDrawing),
+                )
+            } else if (customTabMode || webAppMode) {
                 val moveTabToProfile = onMoveTabToProfile
                 CustomTabToolbar(
                     title = state.currentPageTitle.ifBlank { "ページ" },

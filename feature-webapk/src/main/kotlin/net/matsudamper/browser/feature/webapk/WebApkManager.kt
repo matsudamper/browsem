@@ -38,45 +38,12 @@ class WebApkManager(
     suspend fun install(request: WebApkInstallRequest): WebApkInstallResult {
         val packageName = packageNames.fromWebAppId(request.webAppId)
             ?: return WebApkInstallResult.Failed("アプリの ID が不正です")
-        val icon = request.icon
-        return buildAndInstall(
-            packageName = packageName,
-            label = request.label,
-            launchUri = request.launchUri,
-            scope = request.scope,
-            shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(request.shortcuts),
-            shareTargetJson = WebApkManifestValueEncoder.encodeShareTarget(request.shareTarget),
-            createShortcutIcons = { renderShortcutIcons(request.shortcuts) },
-            renderIcon = {
-                if (icon == null) {
-                    WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
-                } else {
-                    WebApkIconRenderer.render(icon)
-                }
-            },
-        )
+        return buildAndInstall(packageName = packageName, label = request.label) { encodeContents(request.contents) }
     }
 
-    /** アイコンと起動先を引き継ぎ、名前だけを変えた APK で上書きする */
+    /** 名前だけを変えた APK で上書きする */
     suspend fun updateLabel(installed: InstalledWebApk, label: String): WebApkInstallResult {
-        val launchUri = installed.launchUri
-            ?: return WebApkInstallResult.Failed("アプリの起動先がわかりません")
-        val scope = installed.scope
-        val shortcutsJson = installed.shortcutsJson
-        val shareTargetJson = installed.shareTargetJson
-        if (scope == null || shortcutsJson == null || shareTargetJson == null) {
-            return WebApkInstallResult.Failed("APKをインストールし直してください")
-        }
-        return buildAndInstall(
-            packageName = installed.packageName,
-            label = label,
-            launchUri = launchUri,
-            scope = scope,
-            shortcutsJson = shortcutsJson,
-            shareTargetJson = shareTargetJson,
-            createShortcutIcons = { copyInstalledShortcutIcons(installed.packageName) },
-            renderIcon = { copyInstalledIcon(installed.packageName) },
-        )
+        return buildAndInstall(packageName = installed.packageName, label = label) { copyInstalledContents(installed) }
     }
 
     fun findInstalled(webAppId: WebAppId): InstalledWebApk? {
@@ -90,6 +57,8 @@ class WebApkManager(
                 label = applicationInfo.loadLabel(packageManager).toString(),
                 launchUri = applicationInfo.metaData?.getString(WebApkMetadata.LAUNCH_URI),
                 scope = applicationInfo.metaData?.getString(WebApkMetadata.SCOPE),
+                display = applicationInfo.metaData?.getString(WebApkMetadata.DISPLAY)
+                    ?.let { WebApkManifestValueEncoder.decodeDisplay(it) },
                 shortcutsJson = applicationInfo.metaData?.getString(WebApkMetadata.SHORTCUTS),
                 shareTargetJson = applicationInfo.metaData?.getString(WebApkMetadata.SHARE_TARGET),
             )
@@ -108,17 +77,14 @@ class WebApkManager(
     private suspend fun buildAndInstall(
         packageName: String,
         label: String,
-        launchUri: String,
-        scope: String,
-        shortcutsJson: String,
-        shareTargetJson: String,
-        createShortcutIcons: () -> Map<String, ByteArray>,
-        renderIcon: () -> ByteArray,
+        createContents: () -> EncodedWebApkContents?,
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
         return try {
-            val scopeUri = URI(scope)
-            if (scopeUri.host == null) {
+            val contents = withContext(Dispatchers.IO) { createContents() }
+                ?: return WebApkInstallResult.Failed("APKをインストールし直してください")
+            val scope = URI(contents.scope)
+            if (scope.host == null) {
                 return WebApkInstallResult.Failed("対応していないアドレスです")
             }
             withContext(Dispatchers.IO) {
@@ -129,12 +95,14 @@ class WebApkManager(
                         label = label,
                         hostPackageName = context.packageName,
                         hostActivityName = hostActivityClass.name,
-                        launchUri = launchUri,
-                        scope = scopeUri,
-                        iconForegroundPng = renderIcon(),
-                        shortcutsJson = shortcutsJson,
-                        shareTargetJson = shareTargetJson,
-                        assets = createShortcutIcons(),
+                        launchUri = contents.launchUri,
+                        scope = scope,
+                        iconForegroundPng = contents.iconForegroundPng,
+                        shortcutsJson = contents.shortcutsJson,
+                        shareTargetJson = contents.shareTargetJson,
+                        displayJson = WebApkManifestValueEncoder.encodeDisplay(contents.display),
+                        backgroundColor = contents.display.backgroundColor,
+                        assets = contents.assets,
                     ),
                     outputFile = apk,
                 )
@@ -171,6 +139,44 @@ class WebApkManager(
                     null,
                 )
             }
+        }
+    }
+
+    private fun encodeContents(contents: WebApkContents): EncodedWebApkContents {
+        return EncodedWebApkContents(
+            launchUri = contents.launchUri,
+            scope = contents.scope,
+            iconForegroundPng = if (contents.icon == null) {
+                WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
+            } else {
+                WebApkIconRenderer.render(contents.icon)
+            },
+            shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(contents.shortcuts),
+            shareTargetJson = WebApkManifestValueEncoder.encodeShareTarget(contents.shareTarget),
+            display = contents.display,
+            assets = renderShortcutIcons(contents.shortcuts),
+        )
+    }
+
+    /** @return 今の形式より前に作った APK で、引き継ぐ情報が足りなければ null */
+    private fun copyInstalledContents(installed: InstalledWebApk): EncodedWebApkContents? {
+        return if (installed.launchUri == null ||
+            installed.scope == null ||
+            installed.display == null ||
+            installed.shortcutsJson == null ||
+            installed.shareTargetJson == null
+        ) {
+            null
+        } else {
+            EncodedWebApkContents(
+                launchUri = installed.launchUri,
+                scope = installed.scope,
+                iconForegroundPng = copyInstalledIcon(installed.packageName),
+                shortcutsJson = installed.shortcutsJson,
+                shareTargetJson = installed.shareTargetJson,
+                display = installed.display,
+                assets = copyInstalledShortcutIcons(installed.packageName),
+            )
         }
     }
 

@@ -2,6 +2,8 @@ package net.matsudamper.browser.webapk.builder
 
 import java.io.File
 import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -96,6 +98,20 @@ class WebApkBuilderTest {
         assertArrayEquals(SHORTCUT_ICON, readEntry(buildApk(label = "app"), "assets/shortcut_icon_0.png"))
     }
 
+    @Test
+    fun 起動画面の背景色が差し替わる() {
+        val original = readEntry(templateFile, "resources.arsc")
+        val replaced = readEntry(buildApk(label = "app"), "resources.arsc")
+
+        assertEquals(0, countColor(original, BACKGROUND_COLOR))
+        assertEquals(2, countColor(replaced, BACKGROUND_COLOR))
+    }
+
+    private fun countColor(table: ByteArray, color: Int): Int {
+        val buffer = ByteBuffer.wrap(table).order(ByteOrder.LITTLE_ENDIAN)
+        return (0..table.size - 4 step 4).count { buffer.getInt(it) == color }
+    }
+
     private fun buildApk(label: String, shareTargetJson: String = ""): File {
         val outputFile = temporaryFolder.newFile()
         WebApkBuilder(createSigningIdentity()).build(
@@ -110,6 +126,8 @@ class WebApkBuilderTest {
                 iconForegroundPng = ICON,
                 shortcutsJson = "[]",
                 shareTargetJson = shareTargetJson,
+                displayJson = "{}",
+                backgroundColor = BACKGROUND_COLOR,
                 assets = mapOf("shortcut_icon_0.png" to SHORTCUT_ICON),
             ),
             outputFile = outputFile,
@@ -139,6 +157,7 @@ class WebApkBuilderTest {
     private companion object {
         private const val LAUNCH_URI = "browsem-webapp://app?id=1&url=https%3A%2F%2Fexample.com"
         private const val PASSWORD = "password"
+        private const val BACKGROUND_COLOR = 0xFF345678.toInt()
         private val ICON = byteArrayOf(1, 2, 3)
         private val SHORTCUT_ICON = byteArrayOf(4, 5, 6)
     }

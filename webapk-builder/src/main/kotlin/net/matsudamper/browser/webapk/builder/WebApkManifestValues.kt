@@ -13,6 +13,13 @@ object WebApkManifestValues {
     const val SHARE_TEXT_PARAM = "text"
     const val SHARE_URL_PARAM = "url"
 
+    const val DISPLAY_MODE = "mode"
+    const val DISPLAY_MODE_BROWSER = "browser"
+    const val DISPLAY_MODE_STANDALONE = "standalone"
+    const val DISPLAY_MODE_FULLSCREEN = "fullscreen"
+    const val DISPLAY_ORIENTATION = "orientation"
+    const val DISPLAY_BACKGROUND_COLOR = "backgroundColor"
+
     /** パッケージ名の後ろに付けて、ショートカットを登録させる ContentProvider の authority にする */
     const val SHORTCUT_AUTHORITY_SUFFIX = ".shortcuts"
     const val METHOD_PUBLISH_SHORTCUTS = "publish"

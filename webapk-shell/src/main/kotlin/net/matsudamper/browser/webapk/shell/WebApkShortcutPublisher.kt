@@ -20,28 +20,50 @@ internal class WebApkShortcutPublisher(private val context: Context) {
     private val shortcutManager = context.getSystemService(ShortcutManager::class.java)
 
     fun publish() {
-        val shortcuts = readShortcuts()
-        shortcutManager.setDynamicShortcuts(
-            List(shortcuts.length()) { index -> createShortcut(shortcuts.getJSONObject(index), index) },
-        )
+        shortcutManager.setDynamicShortcuts(createShortcuts())
     }
 
     /** インストール直後の登録ができなかった場合に備え、起動時に登録する */
     fun publishIfMissing() {
-        if (readShortcuts().length() > 0 && shortcutManager.dynamicShortcuts.isEmpty()) {
-            publish()
+        if (shortcutManager.dynamicShortcuts.isNotEmpty()) return
+        val shortcuts = createShortcuts()
+        if (shortcuts.isNotEmpty()) {
+            shortcutManager.setDynamicShortcuts(shortcuts)
         }
     }
 
-    private fun readShortcuts(): JSONArray = JSONArray(context.readMetadata(WebApkMetadata.SHORTCUTS))
+    private fun createShortcuts(): List<ShortcutInfo> {
+        val siteShortcuts = JSONArray(context.readMetadata(WebApkMetadata.SHORTCUTS))
+        val toolbarShortcuts = if (hidesToolbar()) listOf(createToolbarShortcut()) else listOf()
+        // ランチャーは 4 つほどしか表示しないため、アドレスバーを表示する手段が押し出されないようにする
+        val siteShortcutCount = minOf(siteShortcuts.length(), MAX_SHORTCUT_COUNT - toolbarShortcuts.size)
+        return List(siteShortcutCount) { index -> createSiteShortcut(siteShortcuts.getJSONObject(index), index) } + toolbarShortcuts
+    }
 
-    private fun createShortcut(shortcut: JSONObject, index: Int): ShortcutInfo {
+    private fun hidesToolbar(): Boolean {
+        val mode = JSONObject(context.readMetadata(WebApkMetadata.DISPLAY)).optString(WebApkManifestValues.DISPLAY_MODE)
+        return mode != WebApkManifestValues.DISPLAY_MODE_BROWSER
+    }
+
+    private fun createSiteShortcut(shortcut: JSONObject, index: Int): ShortcutInfo {
         val url = shortcut.getString(WebApkManifestValues.SHORTCUT_URL)
         return ShortcutInfo.Builder(context, url)
             .setShortLabel(shortcut.getString(WebApkManifestValues.SHORTCUT_NAME))
             .setIcon(readIcon(index))
             .setIntent(createOpenPageIntent(context = context, pageUrl = Uri.parse(url)))
             .setRank(index)
+            .build()
+    }
+
+    private fun createToolbarShortcut(): ShortcutInfo {
+        return ShortcutInfo.Builder(context, TOOLBAR_SHORTCUT_ID)
+            .setShortLabel("アドレスバーを表示")
+            .setIcon(Icon.createWithResource(context, context.applicationInfo.icon))
+            .setIntent(
+                createOpenPageIntent(context = context, pageUrl = null)
+                    .setAction(WebApkLaunchActivity.ACTION_SHOW_TOOLBAR),
+            )
+            .setRank(MAX_SHORTCUT_COUNT)
             .build()
     }
 
@@ -57,5 +79,10 @@ internal class WebApkShortcutPublisher(private val context: Context) {
         } else {
             Icon.createWithAdaptiveBitmap(bitmap)
         }
+    }
+
+    private companion object {
+        private const val MAX_SHORTCUT_COUNT = 4
+        private const val TOOLBAR_SHORTCUT_ID = "show_toolbar"
     }
 }

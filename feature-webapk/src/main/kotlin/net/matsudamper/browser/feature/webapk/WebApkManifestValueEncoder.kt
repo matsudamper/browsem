@@ -4,7 +4,7 @@ import net.matsudamper.browser.webapk.builder.WebApkManifestValues
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** APK のマニフェストへ書き込む JSON を作る。読み取るのは :webapk-shell */
+/** APK のマニフェストへ書き込む JSON を扱う */
 internal object WebApkManifestValueEncoder {
     fun encodeShortcuts(shortcuts: List<WebApkShortcut>): String {
         val json = JSONArray()
@@ -31,5 +31,35 @@ internal object WebApkManifestValueEncoder {
                 .put(WebApkManifestValues.SHARE_URL_PARAM, shareTarget.urlParam)
                 .toString()
         }
+    }
+
+    fun encodeDisplay(display: WebApkDisplay): String {
+        val mode = when (display.mode) {
+            WebApkDisplayMode.BROWSER -> WebApkManifestValues.DISPLAY_MODE_BROWSER
+            WebApkDisplayMode.STANDALONE -> WebApkManifestValues.DISPLAY_MODE_STANDALONE
+            WebApkDisplayMode.FULLSCREEN -> WebApkManifestValues.DISPLAY_MODE_FULLSCREEN
+        }
+        return JSONObject()
+            .put(WebApkManifestValues.DISPLAY_MODE, mode)
+            .put(WebApkManifestValues.DISPLAY_ORIENTATION, display.orientation)
+            .put(WebApkManifestValues.DISPLAY_BACKGROUND_COLOR, display.backgroundColor)
+            .toString()
+    }
+
+    fun decodeDisplay(displayJson: String): WebApkDisplay {
+        val json = JSONObject(displayJson)
+        return WebApkDisplay(
+            mode = when (json.optString(WebApkManifestValues.DISPLAY_MODE)) {
+                WebApkManifestValues.DISPLAY_MODE_STANDALONE -> WebApkDisplayMode.STANDALONE
+                WebApkManifestValues.DISPLAY_MODE_FULLSCREEN -> WebApkDisplayMode.FULLSCREEN
+                else -> WebApkDisplayMode.BROWSER
+            },
+            orientation = json.optString(WebApkManifestValues.DISPLAY_ORIENTATION).takeIf { it.isNotEmpty() },
+            backgroundColor = if (json.has(WebApkManifestValues.DISPLAY_BACKGROUND_COLOR)) {
+                json.getInt(WebApkManifestValues.DISPLAY_BACKGROUND_COLOR)
+            } else {
+                null
+            },
+        )
     }
 }

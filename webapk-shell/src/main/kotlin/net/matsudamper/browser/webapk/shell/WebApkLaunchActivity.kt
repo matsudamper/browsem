@@ -18,7 +18,8 @@ class WebApkLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pageUrl = intent.dataString
-        if (pageUrl == null && !isTaskRoot) {
+        val showsToolbar = intent.action == ACTION_SHOW_TOOLBAR
+        if (pageUrl == null && !showsToolbar && !isTaskRoot) {
             // 開いているアプリの上に起動されただけなので、表示中の画面をそのまま見せる
             finish()
             return
@@ -30,6 +31,7 @@ class WebApkLaunchActivity : Activity() {
                 readMetadata(WebApkMetadata.HOST_ACTIVITY),
             )
             .putExtra(WebApkMetadata.EXTRA_PAGE_URL, pageUrl)
+            .putExtra(WebApkMetadata.EXTRA_SHOW_TOOLBAR, showsToolbar)
             // 開いている本体の画面があれば、重ねずにその画面へリンクを渡す
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         try {
@@ -38,5 +40,9 @@ class WebApkLaunchActivity : Activity() {
             Toast.makeText(this, "ブラウザがインストールされていません", Toast.LENGTH_LONG).show()
         }
         finish()
+    }
+
+    internal companion object {
+        const val ACTION_SHOW_TOOLBAR = "net.matsudamper.browser.webapk.action.SHOW_TOOLBAR"
     }
 }

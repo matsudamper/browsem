@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.matsudamper.browser.feature.webapk.WebApkDisplay
 import net.matsudamper.browser.feature.webapk.WebApkIcon
 import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import net.matsudamper.browser.feature.webapk.WebApkShortcut
@@ -25,6 +26,7 @@ internal data class WebAppManifestInfo(
     val maskableIcon: Bitmap?,
     val shortcuts: List<WebApkShortcut>,
     val shareTarget: WebApkShareTarget?,
+    val display: WebApkDisplay,
 )
 
 internal object HomeScreenIconFetcher {
@@ -85,6 +87,7 @@ internal object HomeScreenIconFetcher {
                 parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
                     .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
             }.orEmpty(),
+            display = parseManifestDisplay(manifestJson ?: JSONObject()),
             shareTarget = originalManifestJson?.let { json ->
                 parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
             },

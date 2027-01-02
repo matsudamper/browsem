@@ -40,6 +40,10 @@ class WebApkBuilder(
                                     BinaryXmlStrings.replace(content, WebApkTemplate.manifestReplacements(spec))
                                 }
 
+                                entry.name == RESOURCE_TABLE_ENTRY_NAME -> {
+                                    ResourceTableColors.replace(content, WebApkTemplate.colorReplacements(spec))
+                                }
+
                                 // リソース名はビルド時に短縮されるため、雛形に 1 つしかない PNG をアイコンとして扱う
                                 entry.name.endsWith(".png") -> spec.iconForegroundPng
 
@@ -86,6 +90,7 @@ class WebApkBuilder(
 
     private companion object {
         private const val MANIFEST_ENTRY_NAME = "AndroidManifest.xml"
+        private const val RESOURCE_TABLE_ENTRY_NAME = "resources.arsc"
         private const val SIGNER_NAME = "webapk"
 
         // v1 署名が不要になる Android 7.0。雛形の minSdk はこれより高い

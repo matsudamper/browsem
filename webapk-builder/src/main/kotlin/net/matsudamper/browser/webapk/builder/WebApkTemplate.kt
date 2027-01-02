@@ -10,11 +10,22 @@ internal object WebApkTemplate {
     private const val SCOPE = "WEBAPK_SCOPE"
     private const val SCOPE_SCHEME = "WEBAPK_SCOPE_SCHEME"
     private const val SCOPE_HOST = "WEBAPK_SCOPE_HOST"
+    private const val DISPLAY = "WEBAPK_DISPLAY"
     private const val SHORTCUTS = "WEBAPK_SHORTCUTS"
     private const val SHORTCUT_AUTHORITY = "WEBAPK_SHORTCUT_AUTHORITY"
     private const val SHARE_TARGET = "WEBAPK_SHARE_TARGET"
     private const val SHARE_INTENT_ACTION = "WEBAPK_SHARE_INTENT_ACTION"
     private const val SCOPE_PATH = "/WEBAPK_SCOPE_PATH"
+
+    private const val LIGHT_BACKGROUND_COLOR = 0xFF01E2F3.toInt()
+    private const val DARK_BACKGROUND_COLOR = 0xFF01E2F4.toInt()
+    private const val DEFAULT_LIGHT_BACKGROUND_COLOR = 0xFFFFFFFF.toInt()
+    private const val DEFAULT_DARK_BACKGROUND_COLOR = 0xFF121212.toInt()
+
+    fun colorReplacements(spec: WebApkSpec): Map<Int, Int> = mapOf(
+        LIGHT_BACKGROUND_COLOR to (spec.backgroundColor ?: DEFAULT_LIGHT_BACKGROUND_COLOR),
+        DARK_BACKGROUND_COLOR to (spec.backgroundColor ?: DEFAULT_DARK_BACKGROUND_COLOR),
+    )
 
     fun manifestReplacements(spec: WebApkSpec): Map<String, String> = mapOf(
         PACKAGE_NAME to spec.packageName,
@@ -27,6 +38,7 @@ internal object WebApkTemplate {
         SCOPE_SCHEME to spec.scope.scheme.lowercase(),
         SCOPE_HOST to spec.scope.host.lowercase(),
         SCOPE_PATH to spec.scope.path.ifEmpty { "/" },
+        DISPLAY to spec.displayJson,
         SHORTCUTS to spec.shortcutsJson,
         SHORTCUT_AUTHORITY to spec.packageName + WebApkManifestValues.SHORTCUT_AUTHORITY_SUFFIX,
         SHARE_TARGET to spec.shareTargetJson,

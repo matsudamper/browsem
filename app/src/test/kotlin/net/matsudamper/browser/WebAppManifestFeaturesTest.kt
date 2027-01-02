@@ -1,5 +1,7 @@
 package net.matsudamper.browser
 
+import net.matsudamper.browser.feature.webapk.WebApkDisplay
+import net.matsudamper.browser.feature.webapk.WebApkDisplayMode
 import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -64,6 +66,22 @@ class WebAppManifestFeaturesTest {
     @Test
     fun `範囲の外の共有先は使わない`() {
         assertNull(parseShareTarget("""{"action":"/other","params":{"text":"body"}}"""))
+    }
+
+    @Test
+    fun `表示方法と向きと背景色を読み取る`() {
+        assertEquals(
+            WebApkDisplay(mode = WebApkDisplayMode.STANDALONE, orientation = "portrait", backgroundColor = 0xFF112233.toInt()),
+            parseManifestDisplay(JSONObject("""{"display":"standalone","orientation":"portrait","background_color":"#123"}""")),
+        )
+    }
+
+    @Test
+    fun `表示方法の指定が無ければアドレスバーを表示する`() {
+        assertEquals(
+            WebApkDisplay(mode = WebApkDisplayMode.BROWSER, orientation = null, backgroundColor = null),
+            parseManifestDisplay(JSONObject("""{"background_color":"rgb(1 2 3)"}""")),
+        )
     }
 
     private fun parseShareTarget(json: String): WebApkShareTarget? {

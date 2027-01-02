@@ -13,6 +13,12 @@ object WebApkMetadata {
     /** 共有を受け取るページの JSON。受け取らなければ空文字 */
     const val SHARE_TARGET = "net.matsudamper.browser.webapk.SHARE_TARGET"
 
+    /** 表示方法の JSON */
+    const val DISPLAY = "net.matsudamper.browser.webapk.DISPLAY"
+
+    /** アドレスバーを隠すアプリで、アドレスバーを表示して開くとき true */
+    const val EXTRA_SHOW_TOOLBAR = "net.matsudamper.browser.webapk.SHOW_TOOLBAR"
+
     /** 対応アドレスのリンクから開いたとき、APK が本体の Activity へ渡す URL */
     const val EXTRA_PAGE_URL = "net.matsudamper.browser.webapk.PAGE_URL"
 }

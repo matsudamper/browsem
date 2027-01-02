@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.feature.webapk.WebApkContents
 import net.matsudamper.browser.feature.webapk.WebApkIcon
 import net.matsudamper.browser.feature.webapk.WebApkInstallRequest
 import net.matsudamper.browser.feature.webapk.WebApkInstallResult
@@ -110,11 +111,14 @@ internal class WebAppApkInstaller(
             WebApkInstallRequest(
                 webAppId = launchInfo.webAppId,
                 label = label,
-                launchUri = WebAppLaunchUri.create(launchInfo).toString(),
-                scope = manifest.links.scope,
-                icon = icon,
-                shortcuts = manifest.shortcuts,
-                shareTarget = manifest.shareTarget,
+                contents = WebApkContents(
+                    launchUri = WebAppLaunchUri.create(launchInfo).toString(),
+                    scope = manifest.links.scope,
+                    icon = icon,
+                    shortcuts = manifest.shortcuts,
+                    shareTarget = manifest.shareTarget,
+                    display = manifest.display,
+                ),
             ),
         )
         if (result is WebApkInstallResult.Installed) {

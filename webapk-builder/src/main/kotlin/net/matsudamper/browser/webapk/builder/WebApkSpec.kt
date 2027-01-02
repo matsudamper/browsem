@@ -9,6 +9,7 @@ import java.net.URI
  * @param scope この URL で始まるリンクを APK で開けるようにする
  * @param iconForegroundPng アダプティブアイコンの前景にする PNG
  * @param shareTargetJson 空文字なら、共有先として表示しない
+ * @param backgroundColor 起動画面の背景色。null なら端末のテーマに合わせて白か黒に近い色にする
  * @param assets APK の assets に追加するファイル。キーはファイル名
  */
 class WebApkSpec(
@@ -21,5 +22,7 @@ class WebApkSpec(
     val iconForegroundPng: ByteArray,
     val shortcutsJson: String,
     val shareTargetJson: String,
+    val displayJson: String,
+    val backgroundColor: Int?,
     val assets: Map<String, ByteArray>,
 )
