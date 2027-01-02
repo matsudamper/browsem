@@ -1,0 +1,83 @@
+package net.matsudamper.browser.feature.webapk
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal class WebApkPackageInstaller(private val context: Context) {
+    private val packageInstaller = context.packageManager.packageInstaller
+
+    /** OS の確認画面を出し、ユーザーが答えて結果が出るまで待つ */
+    suspend fun install(apk: File, packageName: String): WebApkInstallResult {
+        val sessionId = withContext(Dispatchers.IO) { createSession(apk, packageName) }
+        val action = "${context.packageName}.WEBAPK_INSTALL_STATUS.$sessionId"
+        val result = CompletableDeferred<WebApkInstallResult>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                handleStatus(intent, result)
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        return try {
+            packageInstaller.openSession(sessionId).use { session ->
+                session.commit(createStatusIntent(sessionId, action).intentSender)
+            }
+            result.await()
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    private fun createSession(apk: File, packageName: String): Int {
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(packageName)
+        }
+        val sessionId = packageInstaller.createSession(params)
+        packageInstaller.openSession(sessionId).use { session ->
+            session.openWrite("base.apk", 0, apk.length()).use { output ->
+                apk.inputStream().use { it.copyTo(output) }
+                session.fsync(output)
+            }
+        }
+        return sessionId
+    }
+
+    private fun createStatusIntent(sessionId: Int, action: String): PendingIntent {
+        return PendingIntent.getBroadcast(
+            context,
+            sessionId,
+            Intent(action).setPackage(context.packageName),
+            // OS が結果を extra に書き込むため、変更可能にする必要がある
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+    }
+
+    private fun handleStatus(intent: Intent, result: CompletableDeferred<WebApkInstallResult>) {
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                if (confirmIntent == null) {
+                    result.complete(WebApkInstallResult.Failed(message))
+                } else {
+                    context.startActivity(confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+
+            PackageInstaller.STATUS_SUCCESS -> result.complete(WebApkInstallResult.Installed)
+
+            PackageInstaller.STATUS_FAILURE_ABORTED -> result.complete(WebApkInstallResult.Aborted)
+
+            else -> result.complete(WebApkInstallResult.Failed(message))
+        }
+    }
+}

@@ -5,6 +5,7 @@ minSdk = "30"
 targetSdk = "36"
 agp = "9.5.3"
 kotlin = "2.5.0"
+androidxCore = "1.20.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 geckoview = "161.0.20261118180411"
@@ -60,6 +61,7 @@ androidx-test-orchestrator = { module = "androidx.test:orchestrator", version.re
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+androidx-core = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
 
