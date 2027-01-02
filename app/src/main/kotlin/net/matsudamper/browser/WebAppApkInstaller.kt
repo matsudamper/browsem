@@ -76,7 +76,7 @@ internal class WebAppApkInstaller(
     }
 
     private suspend fun installApk(launchInfo: WebAppLaunchInfo, label: String, favicon: Bitmap?): WebApkInstallResult {
-        return webApkManager.install(
+        val result = webApkManager.install(
             WebApkInstallRequest(
                 webAppId = launchInfo.webAppId,
                 label = label,
@@ -84,6 +84,18 @@ internal class WebAppApkInstaller(
                 icon = favicon,
             ),
         )
+        if (result is WebApkInstallResult.Installed) {
+            applyRenameDuringInstall(webAppId = launchInfo.webAppId, installedLabel = label)
+        }
+        return result
+    }
+
+    /** インストールの確認を待つ間に登録名を変えられていたら、APK の名前も合わせる */
+    private suspend fun applyRenameDuringInstall(webAppId: WebAppId, installedLabel: String) {
+        val registeredTitle = webAppRepository.getWebApp(webAppId)?.title
+        if (registeredTitle == null || registeredTitle == installedLabel) return
+        val installed = withContext(Dispatchers.IO) { webApkManager.findInstalled(webAppId) } ?: return
+        webApkManager.updateLabel(installed = installed, label = registeredTitle)
     }
 
     private fun showResult(result: WebApkInstallResult) {
