@@ -20,12 +20,14 @@ class WebApkHostActivity : WebAppActivity() {
         if (savedInstanceState == null) {
             handleRequestFrom(intent)
         }
-        webAppId?.let { WebAppApkUpdateWorker.schedule(context = applicationContext, webAppId = it) }
     }
 
     override fun onStart() {
         super.onStart()
-        webAppId?.let { visibleWebApks.onShown(it) }
+        webAppId?.let {
+            visibleWebApks.onShown(it)
+            WebAppApkUpdateWorker.schedule(context = applicationContext, webAppId = it)
+        }
     }
 
     override fun onStop() {
