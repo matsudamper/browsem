@@ -11,6 +11,7 @@ import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.WebAppId
@@ -93,7 +94,7 @@ class WebApkManager(
         launchUri: String,
         renderIcon: () -> ByteArray,
     ): WebApkInstallResult {
-        val apk = File(context.cacheDir, "$packageName.apk")
+        val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
         return try {
             withContext(Dispatchers.IO) {
                 WebApkBuilder(WebApkSigningKeyStore.getOrCreate()).build(
