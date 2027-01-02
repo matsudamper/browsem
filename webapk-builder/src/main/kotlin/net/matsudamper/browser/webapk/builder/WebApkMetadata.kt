@@ -7,6 +7,9 @@ object WebApkMetadata {
     const val LAUNCH_URI = "net.matsudamper.browser.webapk.LAUNCH_URI"
     const val SCOPE = "net.matsudamper.browser.webapk.SCOPE"
 
+    /** 長押しメニューの JSON 配列 */
+    const val SHORTCUTS = "net.matsudamper.browser.webapk.SHORTCUTS"
+
     /** 対応アドレスのリンクから開いたとき、APK が本体の Activity へ渡す URL */
     const val EXTRA_PAGE_URL = "net.matsudamper.browser.webapk.PAGE_URL"
 }

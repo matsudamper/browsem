@@ -12,6 +12,7 @@ data class WebApkInstallRequest(
     val launchUri: String,
     val scope: String,
     val icon: WebApkIcon?,
+    val shortcuts: List<WebApkShortcut>,
 )
 
 sealed interface WebApkInstallResult {

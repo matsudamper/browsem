@@ -3,7 +3,6 @@ package net.matsudamper.browser.webapk.shell
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -24,11 +23,11 @@ class WebApkLaunchActivity : Activity() {
             finish()
             return
         }
-        val metadata = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA).metaData
-        val hostIntent = Intent(Intent.ACTION_VIEW, Uri.parse(metadata.getString(WebApkMetadata.LAUNCH_URI)))
+        WebApkShortcutPublisher(this).publishIfMissing()
+        val hostIntent = Intent(Intent.ACTION_VIEW, Uri.parse(readMetadata(WebApkMetadata.LAUNCH_URI)))
             .setClassName(
-                metadata.getString(WebApkMetadata.HOST_PACKAGE).orEmpty(),
-                metadata.getString(WebApkMetadata.HOST_ACTIVITY).orEmpty(),
+                readMetadata(WebApkMetadata.HOST_PACKAGE),
+                readMetadata(WebApkMetadata.HOST_ACTIVITY),
             )
             .putExtra(WebApkMetadata.EXTRA_PAGE_URL, pageUrl)
             // 開いている本体の画面があれば、重ねずにその画面へリンクを渡す

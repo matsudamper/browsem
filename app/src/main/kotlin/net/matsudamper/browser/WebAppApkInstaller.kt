@@ -113,6 +113,7 @@ internal class WebAppApkInstaller(
                 launchUri = WebAppLaunchUri.create(launchInfo).toString(),
                 scope = manifest.links.scope,
                 icon = icon,
+                shortcuts = manifest.shortcuts,
             ),
         )
         if (result is WebApkInstallResult.Installed) {

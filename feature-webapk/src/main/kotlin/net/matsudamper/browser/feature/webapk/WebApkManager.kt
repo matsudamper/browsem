@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.net.Uri
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.IOException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.webapk.builder.WebApkBuilder
+import net.matsudamper.browser.webapk.builder.WebApkManifestValues
 import net.matsudamper.browser.webapk.builder.WebApkMetadata
 import net.matsudamper.browser.webapk.builder.WebApkSpec
 
@@ -42,6 +44,8 @@ class WebApkManager(
             label = request.label,
             launchUri = request.launchUri,
             scope = request.scope,
+            shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(request.shortcuts),
+            createShortcutIcons = { renderShortcutIcons(request.shortcuts) },
             renderIcon = {
                 if (icon == null) {
                     WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
@@ -57,12 +61,17 @@ class WebApkManager(
         val launchUri = installed.launchUri
             ?: return WebApkInstallResult.Failed("アプリの起動先がわかりません")
         val scope = installed.scope
-            ?: return WebApkInstallResult.Failed("APKをインストールし直してください")
+        val shortcutsJson = installed.shortcutsJson
+        if (scope == null || shortcutsJson == null) {
+            return WebApkInstallResult.Failed("APKをインストールし直してください")
+        }
         return buildAndInstall(
             packageName = installed.packageName,
             label = label,
             launchUri = launchUri,
             scope = scope,
+            shortcutsJson = shortcutsJson,
+            createShortcutIcons = { copyInstalledShortcutIcons(installed.packageName) },
             renderIcon = { copyInstalledIcon(installed.packageName) },
         )
     }
@@ -78,6 +87,7 @@ class WebApkManager(
                 label = applicationInfo.loadLabel(packageManager).toString(),
                 launchUri = applicationInfo.metaData?.getString(WebApkMetadata.LAUNCH_URI),
                 scope = applicationInfo.metaData?.getString(WebApkMetadata.SCOPE),
+                shortcutsJson = applicationInfo.metaData?.getString(WebApkMetadata.SHORTCUTS),
             )
         }
     }
@@ -96,6 +106,8 @@ class WebApkManager(
         label: String,
         launchUri: String,
         scope: String,
+        shortcutsJson: String,
+        createShortcutIcons: () -> Map<String, ByteArray>,
         renderIcon: () -> ByteArray,
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
@@ -115,11 +127,17 @@ class WebApkManager(
                         launchUri = launchUri,
                         scope = scopeUri,
                         iconForegroundPng = renderIcon(),
+                        shortcutsJson = shortcutsJson,
+                        assets = createShortcutIcons(),
                     ),
                     outputFile = apk,
                 )
             }
-            installer.install(apk = apk, packageName = packageName)
+            val result = installer.install(apk = apk, packageName = packageName)
+            if (result is WebApkInstallResult.Installed) {
+                publishShortcuts(packageName)
+            }
+            result
         } catch (e: PackageManager.NameNotFoundException) {
             WebApkInstallResult.Failed(e.message)
         } catch (e: URISyntaxException) {
@@ -134,6 +152,40 @@ class WebApkManager(
         } finally {
             apk.delete()
         }
+    }
+
+    /** 呼び出せなくても、APK が起動時に自分で登録する */
+    private suspend fun publishShortcuts(packageName: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.call(
+                    Uri.parse("content://$packageName${WebApkManifestValues.SHORTCUT_AUTHORITY_SUFFIX}"),
+                    WebApkManifestValues.METHOD_PUBLISH_SHORTCUTS,
+                    null,
+                    null,
+                )
+            }
+        }
+    }
+
+    private fun renderShortcutIcons(shortcuts: List<WebApkShortcut>): Map<String, ByteArray> {
+        return buildMap {
+            shortcuts.forEachIndexed { index, shortcut ->
+                if (shortcut.icon != null) {
+                    put(
+                        "${WebApkManifestValues.SHORTCUT_ICON_ASSET_PREFIX}$index.png",
+                        WebApkIconRenderer.renderWithBackground(shortcut.icon),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun copyInstalledShortcutIcons(packageName: String): Map<String, ByteArray> {
+        val assets = packageManager.getResourcesForApplication(packageName).assets
+        return assets.list("").orEmpty()
+            .filter { it.startsWith(WebApkManifestValues.SHORTCUT_ICON_ASSET_PREFIX) }
+            .associateWith { name -> assets.open(name).use { it.readBytes() } }
     }
 
     // PackageManager から得るアイコンは端末のテーマで加工されることがあるため、APK のリソースから直接読む

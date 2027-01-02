@@ -47,6 +47,9 @@ class WebApkBuilder(
                             },
                         )
                     }
+                spec.assets.forEach { (name, content) ->
+                    output.writeEntry(name = "assets/$name", method = ZipEntry.STORED, content = content)
+                }
             }
         }
     }

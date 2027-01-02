@@ -51,7 +51,7 @@ class WebApkBuilderTest {
     fun アイコンが差し替わる() {
         val apk = buildApk(label = "app")
 
-        val pngName = ZipFile(apk).use { zip -> zip.entries().asSequence().single { it.name.endsWith(".png") }.name }
+        val pngName = ZipFile(apk).use { zip -> zip.entries().asSequence().single { it.name.startsWith("res/") && it.name.endsWith(".png") }.name }
         assertArrayEquals(ICON, readEntry(apk, pngName))
     }
 
@@ -82,8 +82,13 @@ class WebApkBuilderTest {
         }
     }
 
+    @Test
+    fun アイコンとは別のファイルを追加できる() {
+        assertArrayEquals(SHORTCUT_ICON, readEntry(buildApk(label = "app"), "assets/shortcut_icon_0.png"))
+    }
+
     private fun buildApk(label: String): File {
-        val outputFile = temporaryFolder.newFile("output.apk")
+        val outputFile = temporaryFolder.newFile()
         WebApkBuilder(createSigningIdentity()).build(
             template = templateFile.inputStream(),
             spec = WebApkSpec(
@@ -94,6 +99,8 @@ class WebApkBuilderTest {
                 launchUri = LAUNCH_URI,
                 scope = URI("https://Example.com/%E3%82%A2%E3%83%97%E3%83%AA/"),
                 iconForegroundPng = ICON,
+                shortcutsJson = "[]",
+                assets = mapOf("shortcut_icon_0.png" to SHORTCUT_ICON),
             ),
             outputFile = outputFile,
         )
@@ -105,7 +112,7 @@ class WebApkBuilderTest {
     }
 
     private fun createSigningIdentity(): WebApkSigningIdentity {
-        val keyStoreFile = File(temporaryFolder.root, "test.p12")
+        val keyStoreFile = File(temporaryFolder.newFolder(), "test.p12")
         val exitCode = ProcessBuilder(
             File(System.getProperty("java.home"), "bin/keytool").path,
             "-genkeypair", "-alias", "test", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=test",
@@ -123,5 +130,6 @@ class WebApkBuilderTest {
         private const val LAUNCH_URI = "browsem-webapp://app?id=1&url=https%3A%2F%2Fexample.com"
         private const val PASSWORD = "password"
         private val ICON = byteArrayOf(1, 2, 3)
+        private val SHORTCUT_ICON = byteArrayOf(4, 5, 6)
     }
 }

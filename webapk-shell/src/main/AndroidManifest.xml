@@ -22,6 +22,9 @@
         <meta-data
             android:name="net.matsudamper.browser.webapk.SCOPE"
             android:value="WEBAPK_SCOPE" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SHORTCUTS"
+            android:value="WEBAPK_SHORTCUTS" />
 
         <activity
             android:name=".WebApkLaunchActivity"
@@ -48,6 +51,12 @@
                     android:scheme="WEBAPK_SCOPE_SCHEME" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".WebApkShortcutProvider"
+            android:authorities="WEBAPK_SHORTCUT_AUTHORITY"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
 </manifest>

@@ -15,11 +15,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.matsudamper.browser.feature.webapk.WebApkIcon
+import net.matsudamper.browser.feature.webapk.WebApkShortcut
 import org.json.JSONObject
 
 internal data class WebAppManifestInfo(
     val links: WebAppManifestLinks,
     val maskableIcon: Bitmap?,
+    val shortcuts: List<WebApkShortcut>,
 )
 
 internal object HomeScreenIconFetcher {
@@ -56,7 +59,8 @@ internal object HomeScreenIconFetcher {
 
     /** マニフェストの取得や解釈に失敗したら、マニフェストの無いページとして扱う */
     suspend fun fetchManifest(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo {
-        val manifest = runInterruptibleWithTimeout { fetchManifestTextBlocking(pageUrl, webAppManifestJson) }
+        val manifestTexts = runInterruptibleWithTimeout { fetchManifestTextsBlocking(pageUrl, webAppManifestJson) }
+        val manifest = manifestTexts?.manifest
         val manifestJson = manifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
         val links = if (manifest != null && manifestJson != null) {
             WebAppManifestLinks.parse(
@@ -67,11 +71,35 @@ internal object HomeScreenIconFetcher {
         } else {
             null
         }
+        val resolvedLinks = links ?: WebAppManifestLinks.ofPage(pageUrl)
+        val originalManifest = manifestTexts?.originalManifest
+        val originalManifestJson = originalManifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+        val originalManifestUrl = originalManifest?.finalUri?.toString().orEmpty()
         return WebAppManifestInfo(
-            links = links ?: WebAppManifestLinks.ofPage(pageUrl),
+            links = resolvedLinks,
             // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
             maskableIcon = manifest?.let { runInterruptibleWithTimeout { fetchMaskableIconBlocking(it) } },
+            shortcuts = originalManifestJson?.let { json ->
+                parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
+                    .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
+            }.orEmpty(),
         )
+    }
+
+    private suspend fun fetchShortcutIcon(shortcut: WebAppManifestShortcut, manifest: FetchedText): WebApkShortcut {
+        val icon = runInterruptibleWithTimeout {
+            parseManifestIconCandidates(
+                manifestJson = shortcut.json.toString(),
+                fallbackBaseUri = manifest.finalUri,
+                source = IconSource.LinkedManifest,
+            )
+                .map { it.withScalableSize() }
+                .sortedByDescending { it.size }
+                .firstNotNullOfOrNull { candidate ->
+                    fetchBitmap(candidate.url)?.let { WebApkIcon(bitmap = it, isMaskable = candidate.isMaskable) }
+                }
+        }
+        return WebApkShortcut(name = shortcut.name, url = shortcut.url, icon = icon)
     }
 
     private suspend fun <T> runInterruptibleWithTimeout(block: () -> T?): T? {
@@ -82,7 +110,7 @@ internal object HomeScreenIconFetcher {
         }
     }
 
-    private fun fetchManifestTextBlocking(pageUrl: String, webAppManifestJson: String?): FetchedText? {
+    private fun fetchManifestTextsBlocking(pageUrl: String, webAppManifestJson: String?): ManifestTexts? {
         val pageUri = runCatching { URI(pageUrl) }.getOrNull() ?: return null
         if (!pageUri.isHttpUri() || pageUri.host.isNullOrBlank()) return null
 
@@ -90,14 +118,16 @@ internal object HomeScreenIconFetcher {
             ?.let { parseHtmlIconCandidates(it.body, it.finalUri) }
             ?.manifestUrls
             ?.firstOrNull()
-        return if (webAppManifestJson != null) {
+        val originalManifest = manifestUrl?.let { fetchText(it, MAX_HTML_BYTES) }
+        val manifest = if (webAppManifestJson != null) {
             FetchedText(
                 body = webAppManifestJson,
                 finalUri = manifestUrl?.let { URI(it) } ?: pageUri,
             )
         } else {
-            manifestUrl?.let { fetchText(it, MAX_HTML_BYTES) }
+            originalManifest
         }
+        return manifest?.let { ManifestTexts(manifest = it, originalManifest = originalManifest) }
     }
 
     private fun fetchMaskableIconBlocking(manifest: FetchedText): Bitmap? {
@@ -441,6 +471,15 @@ internal object HomeScreenIconFetcher {
     private data class FetchedText(
         val body: String,
         val finalUri: URI,
+    )
+
+    /**
+     * @param manifest Gecko が解釈したマニフェスト。無ければ [originalManifest] と同じ
+     * @param originalManifest サイトに置かれたままのマニフェスト。Gecko は shortcuts を取り除くため、それはこちらから読む
+     */
+    private data class ManifestTexts(
+        val manifest: FetchedText,
+        val originalManifest: FetchedText?,
     )
 
     private data class HtmlIconCandidates(

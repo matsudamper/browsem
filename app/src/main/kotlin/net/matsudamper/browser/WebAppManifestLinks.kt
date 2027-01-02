@@ -13,6 +13,13 @@ internal data class WebAppManifestLinks(
     val startUrl: String,
     val scope: String,
 ) {
+    /** @return 範囲の外か、URL として使えなければ null */
+    fun resolveInScope(baseUrl: String, url: String): String? {
+        val uri = url.takeIf { it.isNotBlank() }?.let { resolveHttpUri(baseUrl, it) }
+        val scopeUri = resolveHttpUri(scope, "")
+        return if (uri != null && scopeUri != null && isInScope(uri = uri, scope = scopeUri)) uri.toString() else null
+    }
+
     companion object {
         /** マニフェストが無いページは、そのページから始め、サイト全体を範囲とする */
         fun ofPage(pageUrl: String): WebAppManifestLinks = WebAppManifestLinks(
@@ -34,7 +41,7 @@ internal data class WebAppManifestLinks(
             val scopeUri = manifest.optString("scope")
                 .takeIf { it.isNotBlank() }
                 ?.let { resolveHttpUri(manifestUrl, it) }
-                ?.takeIf { isSameOrigin(it, startUri) && startUri.path.orEmpty().startsWith(it.path.orEmpty()) }
+                ?.takeIf { isInScope(uri = startUri, scope = it) }
                 ?: startUri.resolve(".")
             return WebAppManifestLinks(
                 startUrl = startUri.toString(),
@@ -46,6 +53,10 @@ internal data class WebAppManifestLinks(
             return runCatching { URI(baseUrl).resolve(url) }
                 .getOrNull()
                 ?.takeIf { isHttpUri(it.toString()) && !it.host.isNullOrBlank() }
+        }
+
+        private fun isInScope(uri: URI, scope: URI): Boolean {
+            return isSameOrigin(uri, scope) && uri.path.orEmpty().startsWith(scope.path.orEmpty())
         }
 
         private fun isSameOrigin(first: URI, second: URI): Boolean {

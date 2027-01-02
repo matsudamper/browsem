@@ -1,7 +1,9 @@
 package net.matsudamper.browser.feature.webapk
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -47,6 +49,15 @@ internal object WebApkIconRenderer {
                 RectF(left, top, FOREGROUND_SIZE - left, FOREGROUND_SIZE - top),
                 Paint(Paint.FILTER_BITMAP_FLAG),
             )
+        }
+    }
+
+    /** ショートカット用に、背景まで含めて描く */
+    fun renderWithBackground(icon: WebApkIcon): ByteArray {
+        val foreground = render(icon)
+        return renderForeground { canvas ->
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(BitmapFactory.decodeByteArray(foreground, 0, foreground.size), 0f, 0f, null)
         }
     }
 

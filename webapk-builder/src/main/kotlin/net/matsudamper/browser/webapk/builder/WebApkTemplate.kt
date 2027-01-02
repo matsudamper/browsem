@@ -10,6 +10,8 @@ internal object WebApkTemplate {
     private const val SCOPE = "WEBAPK_SCOPE"
     private const val SCOPE_SCHEME = "WEBAPK_SCOPE_SCHEME"
     private const val SCOPE_HOST = "WEBAPK_SCOPE_HOST"
+    private const val SHORTCUTS = "WEBAPK_SHORTCUTS"
+    private const val SHORTCUT_AUTHORITY = "WEBAPK_SHORTCUT_AUTHORITY"
     private const val SCOPE_PATH = "/WEBAPK_SCOPE_PATH"
 
     fun manifestReplacements(spec: WebApkSpec): Map<String, String> = mapOf(
@@ -23,5 +25,7 @@ internal object WebApkTemplate {
         SCOPE_SCHEME to spec.scope.scheme.lowercase(),
         SCOPE_HOST to spec.scope.host.lowercase(),
         SCOPE_PATH to spec.scope.path.ifEmpty { "/" },
+        SHORTCUTS to spec.shortcutsJson,
+        SHORTCUT_AUTHORITY to spec.packageName + WebApkManifestValues.SHORTCUT_AUTHORITY_SUFFIX,
     )
 }
