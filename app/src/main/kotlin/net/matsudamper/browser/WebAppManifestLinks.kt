@@ -16,7 +16,7 @@ internal data class WebAppManifestLinks(
     /** @return 範囲の外か、URL として使えなければ null */
     fun resolveInScope(baseUrl: String, url: String): String? {
         val uri = url.takeIf { it.isNotBlank() }?.let { resolveHttpUri(baseUrl, it) }
-        val scopeUri = resolveHttpUri(scope, "")
+        val scopeUri = runCatching { URI(scope) }.getOrNull()
         return if (uri != null && scopeUri != null && isInScope(uri = uri, scope = scopeUri)) uri.toString() else null
     }
 

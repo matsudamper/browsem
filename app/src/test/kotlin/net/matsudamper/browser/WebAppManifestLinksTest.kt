@@ -65,6 +65,14 @@ class WebAppManifestLinksTest {
         assertEquals("https://example.com/", WebAppManifestLinks.ofPage("https://example.com/page?q=a|b").scope)
     }
 
+    @Test
+    fun `末尾にスラッシュの無い範囲を広げない`() {
+        val links = WebAppManifestLinks(startUrl = "https://example.com/app", scope = "https://example.com/app")
+
+        assertEquals("https://example.com/app/new", links.resolveInScope("https://example.com/", "/app/new"))
+        assertNull(links.resolveInScope("https://example.com/", "/other"))
+    }
+
     private fun parse(json: String): WebAppManifestLinks? {
         return WebAppManifestLinks.parse(
             manifest = JSONObject(json),
