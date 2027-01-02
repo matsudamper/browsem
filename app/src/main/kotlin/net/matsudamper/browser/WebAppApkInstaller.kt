@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.feature.webapk.WebApkInstallRequest
 import net.matsudamper.browser.feature.webapk.WebApkInstallResult
@@ -19,6 +22,7 @@ internal class WebAppApkInstaller(
     private val applicationScope: CoroutineScope,
     private val webApkManager: WebApkManager,
     private val webAppRepository: WebAppRepository,
+    private val webAppShortcutManager: WebAppShortcutManager,
 ) {
     fun install(target: AddToHomeScreenTarget.NewPage, label: String, favicon: Bitmap?) {
         val title = label.ifBlank { target.url }
@@ -37,7 +41,7 @@ internal class WebAppApkInstaller(
                 label = title,
                 favicon = favicon,
             )
-            if (result !is WebApkInstallResult.Installed) {
+            if (result !is WebApkInstallResult.Installed && !isPinned(webAppId)) {
                 webAppRepository.deleteWebApp(webAppId)
             }
             showResult(result)
@@ -64,6 +68,11 @@ internal class WebAppApkInstaller(
             )
             showResult(result)
         }
+    }
+
+    /** インストールの確認を待つ間に、一覧からホームへ追加されることがある */
+    private suspend fun isPinned(webAppId: WebAppId): Boolean {
+        return withContext(Dispatchers.IO) { webAppId in webAppShortcutManager.pinnedWebAppIds() }
     }
 
     private suspend fun installApk(launchInfo: WebAppLaunchInfo, label: String, favicon: Bitmap?): WebApkInstallResult {

@@ -387,12 +387,14 @@ internal fun webAppApkInstaller(
     applicationCoroutineScope: CoroutineScope,
     webApkManager: WebApkManager,
     webAppRepository: WebAppRepository,
+    webAppShortcutManager: WebAppShortcutManager,
 ): WebAppApkInstaller {
     return WebAppApkInstaller(
         applicationContext = context,
         applicationScope = applicationCoroutineScope,
         webApkManager = webApkManager,
         webAppRepository = webAppRepository,
+        webAppShortcutManager = webAppShortcutManager,
     )
 }
 
