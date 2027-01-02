@@ -26,6 +26,7 @@ internal class WebAppApkInstaller(
     private val webAppShortcutManager: WebAppShortcutManager,
 ) {
     fun install(target: AddToHomeScreenTarget.NewPage, label: String, favicon: Bitmap?) {
+        if (!checkInstallable(target.url)) return
         val title = label.ifBlank { target.url }
         applicationScope.launch {
             val manifest = HomeScreenIconFetcher.fetchManifest(
@@ -60,6 +61,7 @@ internal class WebAppApkInstaller(
      * @param favicon 無ければ起動ページから取得する
      */
     fun install(target: AddToHomeScreenTarget.RegisteredWebApp, favicon: Bitmap?) {
+        if (!checkInstallable(target.url)) return
         applicationScope.launch {
             val icon = favicon ?: fetchAddToHomeScreenIcon(pageUrl = target.url)
             val manifest = HomeScreenIconFetcher.fetchManifest(pageUrl = target.url, webAppManifestJson = null)
@@ -77,6 +79,15 @@ internal class WebAppApkInstaller(
             )
             showResult(result)
         }
+    }
+
+    /** about:blank などサイトではないページは、リンクの範囲を決められないためインストールさせない */
+    private fun checkInstallable(url: String): Boolean {
+        val isInstallable = ExternalInitialUrlPolicy.sanitize(url) != null
+        if (!isInstallable) {
+            showResult(WebApkInstallResult.Failed("このページはアプリにできません"))
+        }
+        return isInstallable
     }
 
     /** インストールの確認を待つ間に、一覧からホームへ追加されることがある */

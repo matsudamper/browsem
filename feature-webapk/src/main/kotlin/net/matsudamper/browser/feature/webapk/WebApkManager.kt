@@ -100,6 +100,10 @@ class WebApkManager(
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
         return try {
+            val scopeUri = URI(scope)
+            if (scopeUri.host == null) {
+                return WebApkInstallResult.Failed("対応していないアドレスです")
+            }
             withContext(Dispatchers.IO) {
                 WebApkBuilder(WebApkSigningKeyStore.getOrCreate()).build(
                     template = context.assets.open(TEMPLATE_ASSET_NAME),
@@ -109,7 +113,7 @@ class WebApkManager(
                         hostPackageName = context.packageName,
                         hostActivityName = hostActivityClass.name,
                         launchUri = launchUri,
-                        scope = URI(scope),
+                        scope = scopeUri,
                         iconForegroundPng = renderIcon(),
                     ),
                     outputFile = apk,
