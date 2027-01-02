@@ -26,6 +26,7 @@ import net.matsudamper.browser.GeckoRuntimeInitializer
 import net.matsudamper.browser.MainBrowserSessionHolder
 import net.matsudamper.browser.MainStartupViewModel
 import net.matsudamper.browser.WebApkHostActivity
+import net.matsudamper.browser.WebAppApkInstaller
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
@@ -380,6 +381,21 @@ internal fun webApkManager(context: Context): WebApkManager {
     )
 }
 
+@Single
+internal fun webAppApkInstaller(
+    context: Context,
+    applicationCoroutineScope: CoroutineScope,
+    webApkManager: WebApkManager,
+    webAppRepository: WebAppRepository,
+): WebAppApkInstaller {
+    return WebAppApkInstaller(
+        applicationContext = context,
+        applicationScope = applicationCoroutineScope,
+        webApkManager = webApkManager,
+        webAppRepository = webAppRepository,
+    )
+}
+
 @Factory
 internal fun geckoDownloadManager(
     context: Context,
@@ -405,7 +421,7 @@ internal fun browserTabPageServices(
     settingsRepository: SettingsRepository,
     crashLogRepository: CrashLogRepository,
     webAppShortcutManager: WebAppShortcutManager,
-    webApkManager: WebApkManager,
+    webAppApkInstaller: WebAppApkInstaller,
     addressRepository: AddressRepository,
     formInputRepository: FormInputRepository,
     addressAutofillCoordinator: AddressAutofillCoordinator,
@@ -432,7 +448,7 @@ internal fun browserTabPageServices(
         settingsRepository = settingsRepository,
         crashLogRepository = crashLogRepository,
         webAppShortcutManager = webAppShortcutManager,
-        webApkManager = webApkManager,
+        webAppApkInstaller = webAppApkInstaller,
         addressRepository = addressRepository,
         formInputRepository = formInputRepository,
         addressAutofillCoordinator = addressAutofillCoordinator,
@@ -627,12 +643,14 @@ internal fun webAppsScreenViewModel(
     profileRepository: ProfileRepository,
     webAppShortcutManager: WebAppShortcutManager,
     webApkManager: WebApkManager,
+    webAppApkInstaller: WebAppApkInstaller,
 ): WebAppsScreenViewModel {
     return WebAppsScreenViewModel(
         webAppRepository = webAppRepository,
         profileRepository = profileRepository,
         webAppShortcutManager = webAppShortcutManager,
         webApkManager = webApkManager,
+        webAppApkInstaller = webAppApkInstaller,
     )
 }
 

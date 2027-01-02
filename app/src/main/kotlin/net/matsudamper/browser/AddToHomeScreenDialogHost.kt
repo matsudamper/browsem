@@ -8,7 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.WebAppId
-import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 
 @Composable
 internal fun AddToHomeScreenDialogHost(
@@ -19,12 +18,7 @@ internal fun AddToHomeScreenDialogHost(
         favicon: Bitmap?,
         onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
     ) -> Boolean,
-    onInstallWebApk: suspend (
-        target: AddToHomeScreenTarget,
-        label: String,
-        favicon: Bitmap?,
-        onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
-    ) -> WebApkInstallResult,
+    onInstallWebApk: (target: AddToHomeScreenTarget, label: String, favicon: Bitmap?) -> Unit,
     pinWebAppScope: CoroutineScope,
     onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
 ) {
@@ -48,12 +42,7 @@ internal fun AddToHomeScreenDialogHost(
             controller.dismiss()
         },
         onInstallWebApk = { title ->
-            pinWebAppScope.launch {
-                val message = onInstallWebApk(target, title, dialogState.favicon, onRegisterWebApp).toUserMessage()
-                if (message != null) {
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                }
-            }
+            onInstallWebApk(target, title, dialogState.favicon)
             controller.dismiss()
         },
         onAddShortcut = { title ->

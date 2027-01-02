@@ -36,8 +36,6 @@ import net.matsudamper.browser.feature.networklog.NetworkLogWebExtension
 import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
 import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
-import net.matsudamper.browser.feature.webapk.WebApkInstallResult
-import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
 import net.matsudamper.browser.translate.PageTranslationCache
 import net.matsudamper.browser.translate.PageTranslationWebExtension
@@ -107,12 +105,7 @@ internal data class GeckoBrowserTabUiState(
             onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
         ): Boolean
 
-        suspend fun onInstallWebApk(
-            target: AddToHomeScreenTarget,
-            label: String,
-            favicon: Bitmap?,
-            onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
-        ): WebApkInstallResult
+        fun onInstallWebApk(target: AddToHomeScreenTarget, label: String, favicon: Bitmap?)
 
         /** コンソール画面を開いている間だけ、ページ側の console 出力を転送させる */
         fun onSetConsoleWatching(watching: Boolean)
@@ -251,7 +244,7 @@ internal class BrowserTabPageServices(
     val settingsRepository: SettingsRepository,
     val crashLogRepository: CrashLogRepository,
     val webAppShortcutManager: WebAppShortcutManager,
-    val webApkManager: WebApkManager,
+    val webAppApkInstaller: WebAppApkInstaller,
     val addressRepository: AddressRepository,
     val formInputRepository: FormInputRepository,
     val addressAutofillCoordinator: AddressAutofillCoordinator,
@@ -443,23 +436,16 @@ private class PageCallbacksImpl(
         )
     }
 
-    override suspend fun onInstallWebApk(
-        target: AddToHomeScreenTarget,
-        label: String,
-        favicon: Bitmap?,
-        onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
-    ): WebApkInstallResult {
-        val resolvedLabel = label.ifBlank { target.url }
-        return installWebApk(
-            webApkManager = services.webApkManager,
-            launchInfo = resolveLaunchInfo(
-                target = target,
-                title = resolvedLabel,
-                onRegisterWebApp = onRegisterWebApp,
-            ),
-            label = resolvedLabel,
-            favicon = favicon,
-        )
+    override fun onInstallWebApk(target: AddToHomeScreenTarget, label: String, favicon: Bitmap?) {
+        when (target) {
+            is AddToHomeScreenTarget.NewPage -> {
+                services.webAppApkInstaller.install(target = target, label = label, favicon = favicon)
+            }
+
+            is AddToHomeScreenTarget.RegisteredWebApp -> {
+                services.webAppApkInstaller.install(target = target, label = label, favicon = favicon)
+            }
+        }
     }
 
     override fun onSetConsoleWatching(watching: Boolean) {

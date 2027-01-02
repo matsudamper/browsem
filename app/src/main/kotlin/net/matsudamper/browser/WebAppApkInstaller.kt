@@ -1,0 +1,84 @@
+package net.matsudamper.browser
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.feature.webapk.WebApkInstallRequest
+import net.matsudamper.browser.feature.webapk.WebApkInstallResult
+import net.matsudamper.browser.feature.webapk.WebApkManager
+
+/**
+ * ウェブアプリの登録から APK のインストール結果の表示までを行う。
+ * 画面の回転などで途中で止まらないよう、画面ではなくプロセスと同じ寿命の [applicationScope] で動かす。
+ */
+internal class WebAppApkInstaller(
+    private val applicationContext: Context,
+    private val applicationScope: CoroutineScope,
+    private val webApkManager: WebApkManager,
+    private val webAppRepository: WebAppRepository,
+) {
+    fun install(target: AddToHomeScreenTarget.NewPage, label: String, favicon: Bitmap?) {
+        val title = label.ifBlank { target.url }
+        applicationScope.launch {
+            val webAppId = webAppRepository.addWebApp(
+                profileId = target.profileId,
+                startUrl = target.url,
+                title = title,
+            )
+            val result = installApk(
+                launchInfo = WebAppLaunchInfo(
+                    webAppId = webAppId,
+                    startUrl = target.url,
+                    profileId = target.profileId,
+                ),
+                label = title,
+                favicon = favicon,
+            )
+            if (result !is WebApkInstallResult.Installed) {
+                webAppRepository.deleteWebApp(webAppId)
+            }
+            showResult(result)
+        }
+    }
+
+    /** @param favicon 無ければ起動ページから取得する */
+    fun install(target: AddToHomeScreenTarget.RegisteredWebApp, label: String, favicon: Bitmap?) {
+        applicationScope.launch {
+            val result = installApk(
+                launchInfo = WebAppLaunchInfo(
+                    webAppId = target.webAppId,
+                    startUrl = target.url,
+                    profileId = target.profileId,
+                ),
+                label = label.ifBlank { target.url },
+                favicon = favicon ?: fetchAddToHomeScreenIcon(pageUrl = target.url),
+            )
+            showResult(result)
+        }
+    }
+
+    private suspend fun installApk(launchInfo: WebAppLaunchInfo, label: String, favicon: Bitmap?): WebApkInstallResult {
+        return webApkManager.install(
+            WebApkInstallRequest(
+                webAppId = launchInfo.webAppId,
+                label = label,
+                launchUri = WebAppLaunchUri.create(launchInfo).toString(),
+                icon = favicon,
+            ),
+        )
+    }
+
+    private fun showResult(result: WebApkInstallResult) {
+        val message = when (result) {
+            is WebApkInstallResult.Installed -> "アプリをインストールしました"
+            is WebApkInstallResult.Aborted -> null
+            is WebApkInstallResult.Failed -> "アプリをインストールできませんでした: ${result.message.orEmpty()}"
+        }
+        if (message != null) {
+            Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+}

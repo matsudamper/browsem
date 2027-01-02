@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.AddToHomeScreenTarget
-import net.matsudamper.browser.WebAppLaunchInfo
+import net.matsudamper.browser.WebAppApkInstaller
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.data.ProfileData
 import net.matsudamper.browser.data.ProfileId
@@ -26,8 +26,6 @@ import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 import net.matsudamper.browser.feature.webapk.WebApkManager
-import net.matsudamper.browser.fetchAddToHomeScreenIcon
-import net.matsudamper.browser.installWebApk
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
 import net.matsudamper.browser.ui.settings.webapp.WebAppsScreenUiState
 
@@ -36,6 +34,7 @@ internal class WebAppsScreenViewModel(
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
     private val webApkManager: WebApkManager,
+    private val webAppApkInstaller: WebAppApkInstaller,
 ) : ViewModel() {
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -174,16 +173,10 @@ internal class WebAppsScreenViewModel(
                 }
 
                 override fun onClickAddToHome() {
-                    val target = AddToHomeScreenTarget.RegisteredWebApp(
-                        webAppId = webApp.id,
-                        url = webApp.startUrl,
-                        title = webApp.title,
-                        profileId = webApp.profileId,
-                    )
                     viewModelScope.launch {
                         val isPinned = requestPinRegisteredWebAppToHome(
                             webAppShortcutManager = webAppShortcutManager,
-                            target = target,
+                            target = webApp.toAddToHomeScreenTarget(),
                             fallbackFavicon = null,
                         )
                         if (!isPinned) {
@@ -193,19 +186,11 @@ internal class WebAppsScreenViewModel(
                 }
 
                 override fun onClickInstallApk() {
-                    viewModelScope.launch {
-                        val result = installWebApk(
-                            webApkManager = webApkManager,
-                            launchInfo = WebAppLaunchInfo(
-                                webAppId = webApp.id,
-                                startUrl = webApp.startUrl,
-                                profileId = webApp.profileId,
-                            ),
-                            label = webApp.title,
-                            favicon = fetchAddToHomeScreenIcon(pageUrl = webApp.startUrl),
-                        )
-                        eventHandler.trySend { it.onApkInstallFinished(result) }
-                    }
+                    webAppApkInstaller.install(
+                        target = webApp.toAddToHomeScreenTarget(),
+                        label = webApp.title,
+                        favicon = null,
+                    )
                 }
 
                 override fun onClickDelete() {
@@ -215,11 +200,19 @@ internal class WebAppsScreenViewModel(
         )
     }
 
+    private fun WebAppData.toAddToHomeScreenTarget(): AddToHomeScreenTarget.RegisteredWebApp {
+        return AddToHomeScreenTarget.RegisteredWebApp(
+            webAppId = id,
+            url = startUrl,
+            title = title,
+            profileId = profileId,
+        )
+    }
+
     interface Event {
         /** ランチャーがピン留めに対応していない */
         fun onPinNotSupported()
         fun onRenameFailed()
-        fun onApkInstallFinished(result: WebApkInstallResult)
 
         /** ウェブアプリの登録を消したので、残っている APK の削除をユーザーに確認する */
         fun requestUninstall(uninstallIntent: Intent)
