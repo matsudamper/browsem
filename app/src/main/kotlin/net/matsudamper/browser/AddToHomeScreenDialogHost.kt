@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.WebAppId
+import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 
 @Composable
 internal fun AddToHomeScreenDialogHost(
@@ -18,6 +19,12 @@ internal fun AddToHomeScreenDialogHost(
         favicon: Bitmap?,
         onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
     ) -> Boolean,
+    onInstallWebApk: suspend (
+        target: AddToHomeScreenTarget,
+        label: String,
+        favicon: Bitmap?,
+        onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
+    ) -> WebApkInstallResult,
     pinWebAppScope: CoroutineScope,
     onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
 ) {
@@ -36,6 +43,15 @@ internal fun AddToHomeScreenDialogHost(
                 val isPinned = onPinWebAppToHome(target, title, dialogState.favicon, onRegisterWebApp)
                 if (!isPinned) {
                     Toast.makeText(context, "ランチャーがショートカット追加に対応していません", Toast.LENGTH_SHORT).show()
+                }
+            }
+            controller.dismiss()
+        },
+        onInstallWebApk = { title ->
+            pinWebAppScope.launch {
+                val message = onInstallWebApk(target, title, dialogState.favicon, onRegisterWebApp).toUserMessage()
+                if (message != null) {
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
             }
             controller.dismiss()

@@ -20,6 +20,7 @@ data class WebAppsScreenUiState(
         interface Listener {
             fun onClick()
             fun onClickAddToHome()
+            fun onClickInstallApk()
             fun onClickDelete()
         }
     }

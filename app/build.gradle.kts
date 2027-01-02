@@ -168,6 +168,7 @@ dependencies {
     implementation(project(":feature-tabs"))
     implementation(project(":feature-theme-color"))
     implementation(project(":feature-twitter-share"))
+    implementation(project(":feature-webapk"))
     implementation(project(":feature-webauthn-compat"))
     implementation(project(":feature-web-share-files"))
     implementation(project(":feature-translator-api"))

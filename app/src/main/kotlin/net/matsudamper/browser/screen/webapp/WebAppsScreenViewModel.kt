@@ -1,5 +1,6 @@
 package net.matsudamper.browser.screen.webapp
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.concurrent.TimeUnit
@@ -15,12 +16,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.AddToHomeScreenTarget
+import net.matsudamper.browser.WebAppLaunchInfo
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.data.ProfileData
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.WebAppData
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.feature.webapk.WebApkInstallResult
+import net.matsudamper.browser.feature.webapk.WebApkManager
+import net.matsudamper.browser.fetchAddToHomeScreenIcon
+import net.matsudamper.browser.installWebApk
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
 import net.matsudamper.browser.ui.settings.webapp.WebAppsScreenUiState
 
@@ -28,6 +35,7 @@ internal class WebAppsScreenViewModel(
     private val webAppRepository: WebAppRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
+    private val webApkManager: WebApkManager,
 ) : ViewModel() {
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -44,6 +52,10 @@ internal class WebAppsScreenViewModel(
                 }
                 if (isDisabled) {
                     webAppRepository.deleteWebApp(target.id)
+                    val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(target.id) }
+                    if (installedWebApk != null) {
+                        eventHandler.trySend { it.requestUninstall(webApkManager.createUninstallIntent(installedWebApk)) }
+                    }
                 } else {
                     eventHandler.trySend { it.onDeleteFailed() }
                 }
@@ -62,7 +74,7 @@ internal class WebAppsScreenViewModel(
             // 確定直後に画面を閉じても、アイコンと DB の名前が食い違ったまま止まらないよう、キャンセルさせない
             viewModelScope.launch(NonCancellable) {
                 // 一覧の名前とホームのアイコンの名前を食い違わせないよう、アイコンを書き換えられたときだけ名前を変える
-                val isLabelUpdated = withContext(Dispatchers.IO) {
+                val isLabelUpdated = updateInstalledWebApkLabel(target.id, title) && withContext(Dispatchers.IO) {
                     webAppShortcutManager.updateLabel(webAppId = target.id, label = title)
                 }
                 if (isLabelUpdated) {
@@ -125,8 +137,15 @@ internal class WebAppsScreenViewModel(
         }
     }
 
+    /** @return APK がインストールされているのに更新できなければ false */
+    private suspend fun updateInstalledWebApkLabel(webAppId: WebAppId, label: String): Boolean {
+        val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(webAppId) }
+        return installedWebApk == null || webApkManager.updateLabel(installedWebApk, label) is WebApkInstallResult.Installed
+    }
+
     /**
      * ホームからアイコンを消されてもアプリには通知されないため、一覧を開いたときにピン留めと突き合わせて消す。
+     * APK としてインストールしたアプリはホームにアイコンが無くても使えるため、インストールされている間は残す。
      * ピン留めに対応していないランチャーではピン留め一覧が常に空になり全件消えてしまうため、突き合わせない。
      *
      * 登録はピン留めの確認ダイアログを出す前に行うため、作成直後の登録はまだピン留めされていないことがある。
@@ -135,8 +154,10 @@ internal class WebAppsScreenViewModel(
     private suspend fun removeUnpinnedWebApps() {
         if (!webAppShortcutManager.isPinSupported()) return
         val createdBefore = System.currentTimeMillis() - PIN_CONFIRMATION_GRACE_MILLIS
-        val pinnedWebAppIds = withContext(Dispatchers.IO) { webAppShortcutManager.pinnedWebAppIds() }
-        webAppRepository.deleteWebAppsExcept(keepWebAppIds = pinnedWebAppIds, createdBefore = createdBefore)
+        val usedWebAppIds = withContext(Dispatchers.IO) {
+            webAppShortcutManager.pinnedWebAppIds() + webApkManager.installedWebAppIds()
+        }
+        webAppRepository.deleteWebAppsExcept(keepWebAppIds = usedWebAppIds, createdBefore = createdBefore)
     }
 
     private fun toEntryItem(webApp: WebAppData, profiles: List<ProfileData>): WebAppsScreenUiState.EntryItem {
@@ -171,6 +192,22 @@ internal class WebAppsScreenViewModel(
                     }
                 }
 
+                override fun onClickInstallApk() {
+                    viewModelScope.launch {
+                        val result = installWebApk(
+                            webApkManager = webApkManager,
+                            launchInfo = WebAppLaunchInfo(
+                                webAppId = webApp.id,
+                                startUrl = webApp.startUrl,
+                                profileId = webApp.profileId,
+                            ),
+                            label = webApp.title,
+                            favicon = fetchAddToHomeScreenIcon(pageUrl = webApp.startUrl),
+                        )
+                        eventHandler.trySend { it.onApkInstallFinished(result) }
+                    }
+                }
+
                 override fun onClickDelete() {
                     viewModelStateFlow.update { it.copy(deleteTarget = webApp) }
                 }
@@ -182,6 +219,10 @@ internal class WebAppsScreenViewModel(
         /** ランチャーがピン留めに対応していない */
         fun onPinNotSupported()
         fun onRenameFailed()
+        fun onApkInstallFinished(result: WebApkInstallResult)
+
+        /** ウェブアプリの登録を消したので、残っている APK の削除をユーザーに確認する */
+        fun requestUninstall(uninstallIntent: Intent)
 
         /** ランチャーがアイコンの書き換えを拒否したため、削除を中止した（レート制限など） */
         fun onDeleteFailed()

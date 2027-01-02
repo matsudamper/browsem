@@ -31,6 +31,7 @@ import net.matsudamper.browser.data.resolvedBrowserSettings
 import net.matsudamper.browser.data.resolvedHomepageUrl
 import net.matsudamper.browser.feature.media.MediaWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
+import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.translate.PageTranslationWebExtension
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -69,6 +70,7 @@ internal class WebAppBrowserViewModel(
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val webAppShortcutManager: WebAppShortcutManager,
+    private val webApkManager: WebApkManager,
     private val webAuthnCompatStartup: WebAuthnCompatStartup,
     pageServices: BrowserTabPageServices,
     private val runtime: GeckoRuntime,
@@ -251,7 +253,7 @@ internal class WebAppBrowserViewModel(
             )
 
             is WebAppLaunchTarget.Registered -> {
-                val webApp = webAppRepository.getWebApp(target.webAppId) ?: restoreFromPinnedShortcut(target)
+                val webApp = webAppRepository.getWebApp(target.webAppId) ?: restoreFromInstalledIcon(target)
                 if (webApp == null) {
                     LaunchDestination.homepage()
                 } else {
@@ -271,19 +273,20 @@ internal class WebAppBrowserViewModel(
     }
 
     /**
-     * 登録の無い ID で起動されたとき、同じ起動 URI のアイコンがホームにあれば、その情報から同じ ID で登録を作り直す。
-     * ピン留めされたアイコン以外（他アプリからの Intent 等）から起動したときは作らない。
+     * 登録の無い ID で起動されたとき、同じ起動 URI のアイコンがホームにあるか APK がインストールされていれば、
+     * その情報から同じ ID で登録を作り直す。それ以外（他アプリからの Intent 等）から起動したときは作らない。
      */
-    private suspend fun restoreFromPinnedShortcut(target: WebAppLaunchTarget.Registered): WebAppData? {
+    private suspend fun restoreFromInstalledIcon(target: WebAppLaunchTarget.Registered): WebAppData? {
         val pageUrl = ExternalInitialUrlPolicy.sanitize(target.pageUrl) ?: return null
-        val shortcut = withContext(Dispatchers.IO) {
-            webAppShortcutManager.findPinnedShortcut(target.launchUri)
+        val title = withContext(Dispatchers.IO) {
+            webAppShortcutManager.findPinnedShortcut(target.launchUri)?.label
+                ?: webApkManager.findInstalled(target.webAppId)?.takeIf { it.launchUri == target.launchUri }?.label
         } ?: return null
         return webAppRepository.restoreWebApp(
             webAppId = target.webAppId,
             profileId = target.profileId,
             startUrl = pageUrl,
-            title = shortcut.label,
+            title = title,
         )
     }
 

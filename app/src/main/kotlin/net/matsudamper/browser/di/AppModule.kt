@@ -25,6 +25,7 @@ import net.matsudamper.browser.GeckoDownloadManager
 import net.matsudamper.browser.GeckoRuntimeInitializer
 import net.matsudamper.browser.MainBrowserSessionHolder
 import net.matsudamper.browser.MainStartupViewModel
+import net.matsudamper.browser.WebApkHostActivity
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppShortcutManager
@@ -66,6 +67,7 @@ import net.matsudamper.browser.feature.themecolor.ThemeColorWebExtension
 import net.matsudamper.browser.feature.translatorapi.TranslatorApiWebExtension
 import net.matsudamper.browser.feature.twittershare.TwitterShareWebExtension
 import net.matsudamper.browser.feature.viewportscale.ViewportScaleWebExtension
+import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.feature.webauthncompat.WebAuthnCompatWebExtension
 import net.matsudamper.browser.feature.websharefiles.WebShareFilesWebExtension
 import net.matsudamper.browser.isGrantedToApp
@@ -370,6 +372,14 @@ internal fun publicSuffixList(context: Context): PublicSuffixList = PublicSuffix
 @Single
 internal fun webAppShortcutManager(context: Context): WebAppShortcutManager = WebAppShortcutManager(context)
 
+@Single
+internal fun webApkManager(context: Context): WebApkManager {
+    return WebApkManager(
+        context = context,
+        hostActivityClass = WebApkHostActivity::class.java,
+    )
+}
+
 @Factory
 internal fun geckoDownloadManager(
     context: Context,
@@ -395,6 +405,7 @@ internal fun browserTabPageServices(
     settingsRepository: SettingsRepository,
     crashLogRepository: CrashLogRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
     addressRepository: AddressRepository,
     formInputRepository: FormInputRepository,
     addressAutofillCoordinator: AddressAutofillCoordinator,
@@ -421,6 +432,7 @@ internal fun browserTabPageServices(
         settingsRepository = settingsRepository,
         crashLogRepository = crashLogRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
         addressRepository = addressRepository,
         formInputRepository = formInputRepository,
         addressAutofillCoordinator = addressAutofillCoordinator,
@@ -614,11 +626,13 @@ internal fun webAppsScreenViewModel(
     webAppRepository: WebAppRepository,
     profileRepository: ProfileRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
 ): WebAppsScreenViewModel {
     return WebAppsScreenViewModel(
         webAppRepository = webAppRepository,
         profileRepository = profileRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
     )
 }
 
@@ -769,6 +783,7 @@ internal fun webAppBrowserViewModel(
     settingsRepository: SettingsRepository,
     profileRepository: ProfileRepository,
     webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
     runtime: GeckoRuntime,
     mediaWebExtension: MediaWebExtension,
     pageServices: BrowserTabPageServices,
@@ -785,6 +800,7 @@ internal fun webAppBrowserViewModel(
         settingsRepository = settingsRepository,
         profileRepository = profileRepository,
         webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
         runtime = runtime,
         mediaWebExtension = mediaWebExtension,
         pageServices = pageServices,

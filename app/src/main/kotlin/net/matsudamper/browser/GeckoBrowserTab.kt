@@ -1590,6 +1590,7 @@ internal fun GeckoBrowserTab(
     AddToHomeScreenDialogHost(
         controller = state.addToHomeScreenDialogController,
         onPinWebAppToHome = pageCallbacks::onPinWebAppToHome,
+        onInstallWebApk = pageCallbacks::onInstallWebApk,
         pinWebAppScope = webAppRegistrationScope,
         onRegisterWebApp = onRegisterWebApp,
     )

@@ -17,6 +17,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.WebAppId
+import net.matsudamper.browser.feature.webapk.WebApkInstallRequest
+import net.matsudamper.browser.feature.webapk.WebApkInstallResult
+import net.matsudamper.browser.feature.webapk.WebApkManager
 
 /**
  * ブラウザのメニュー・設定のウェブアプリ一覧・ウェブアプリモードなど、
@@ -154,9 +157,52 @@ internal suspend fun pinWebAppToHome(
 ): Boolean {
     if (!webAppShortcutManager.isPinSupported()) return false
     val resolvedLabel = label.ifBlank { target.url }
-    val launchInfo = when (target) {
+    val launchInfo = resolveLaunchInfo(
+        target = target,
+        title = resolvedLabel,
+        onRegisterWebApp = onRegisterWebApp,
+    )
+    webAppShortcutManager.requestPin(
+        launchInfo = launchInfo,
+        label = resolvedLabel,
+        favicon = favicon,
+    )
+    return true
+}
+
+internal suspend fun installWebApk(
+    webApkManager: WebApkManager,
+    launchInfo: WebAppLaunchInfo,
+    label: String,
+    favicon: Bitmap?,
+): WebApkInstallResult {
+    return webApkManager.install(
+        WebApkInstallRequest(
+            webAppId = launchInfo.webAppId,
+            label = label,
+            launchUri = WebAppLaunchUri.create(launchInfo).toString(),
+            icon = favicon,
+        ),
+    )
+}
+
+internal fun WebApkInstallResult.toUserMessage(): String? {
+    return when (this) {
+        is WebApkInstallResult.Installed -> "アプリをインストールしました"
+        is WebApkInstallResult.Aborted -> null
+        is WebApkInstallResult.Failed -> "アプリをインストールできませんでした: ${message.orEmpty()}"
+    }
+}
+
+/** 新しいページなら DB に登録する */
+internal suspend fun resolveLaunchInfo(
+    target: AddToHomeScreenTarget,
+    title: String,
+    onRegisterWebApp: suspend (url: String, title: String, profileId: String) -> String,
+): WebAppLaunchInfo {
+    return when (target) {
         is AddToHomeScreenTarget.NewPage -> {
-            val webAppId = WebAppId(onRegisterWebApp(target.url, resolvedLabel, target.profileId.value))
+            val webAppId = WebAppId(onRegisterWebApp(target.url, title, target.profileId.value))
             WebAppLaunchInfo(
                 webAppId = webAppId,
                 startUrl = target.url,
@@ -172,12 +218,6 @@ internal suspend fun pinWebAppToHome(
             )
         }
     }
-    webAppShortcutManager.requestPin(
-        launchInfo = launchInfo,
-        label = resolvedLabel,
-        favicon = favicon,
-    )
-    return true
 }
 
 internal fun pinUrlShortcutToHome(

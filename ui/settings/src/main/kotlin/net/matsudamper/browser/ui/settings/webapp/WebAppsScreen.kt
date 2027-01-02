@@ -67,6 +67,10 @@ sealed interface WebAppsScreenTestTags {
         override val id = "add_to_home_button_$index"
     }
 
+    data class InstallApkButton(val index: Int) : WebAppsScreenTestTags {
+        override val id = "install_apk_button_$index"
+    }
+
     data class OverflowMenuButton(val index: Int) : WebAppsScreenTestTags {
         override val id = "overflow_menu_button_$index"
     }
@@ -143,7 +147,7 @@ internal fun WebAppsScreen(
         AlertDialog(
             onDismissRequest = deleteConfirmDialog.listener::onDismiss,
             title = { Text("確認") },
-            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。") },
+            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。APKをインストールしている場合は、続けてアンインストールの確認が表示されます。") },
             confirmButton = {
                 TextButton(
                     onClick = deleteConfirmDialog.listener::onConfirm,
@@ -249,6 +253,14 @@ private fun WebAppListItem(
                         modifier = Modifier.testTag(WebAppsScreenTestTags.AddToHomeButton(index).testTag),
                     )
                     DropdownMenuItem(
+                        text = { Text("APKとしてインストール") },
+                        onClick = {
+                            overflowMenuExpanded = false
+                            entry.listener.onClickInstallApk()
+                        },
+                        modifier = Modifier.testTag(WebAppsScreenTestTags.InstallApkButton(index).testTag),
+                    )
+                    DropdownMenuItem(
                         text = { Text("削除") },
                         onClick = {
                             overflowMenuExpanded = false
@@ -268,6 +280,7 @@ private fun WebAppListItem(
 private object PreviewEntryListener : WebAppsScreenUiState.EntryItem.Listener {
     override fun onClick() = Unit
     override fun onClickAddToHome() = Unit
+    override fun onClickInstallApk() = Unit
     override fun onClickDelete() = Unit
 }
 

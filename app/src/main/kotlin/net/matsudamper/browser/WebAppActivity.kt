@@ -39,7 +39,7 @@ import org.mozilla.geckoview.GeckoRuntime
  * カスタムタブに近い外観だが、閉じるボタンはなく、バックボタンでブラウザ履歴を遡る。
  * 独立したタスクとして管理され、アプリの履歴（最近使ったアプリ）に残る。
  */
-class WebAppActivity : ComponentActivity() {
+open class WebAppActivity : ComponentActivity() {
     private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null

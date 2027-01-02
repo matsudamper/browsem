@@ -32,11 +32,13 @@ import net.matsudamper.browser.DefaultBrowserChecker
 import net.matsudamper.browser.ExtensionSettingsScreen
 import net.matsudamper.browser.GITHUB_RELEASES_URL
 import net.matsudamper.browser.OuterNavActions
+import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 import net.matsudamper.browser.screen.downloads.DownloadManagementScreenViewModel
 import net.matsudamper.browser.screen.extensions.ExtensionSettingsScreenViewModel
 import net.matsudamper.browser.screen.extensions.ExtensionsScreenViewModel
 import net.matsudamper.browser.screen.settings.SettingsScreenViewModel
 import net.matsudamper.browser.screen.webapp.WebAppsScreenViewModel
+import net.matsudamper.browser.toUserMessage
 import net.matsudamper.browser.ui.downloads.DownloadManagementScreen
 import net.matsudamper.browser.ui.extensions.ExtensionsScreen
 import net.matsudamper.browser.ui.settings.SettingsScreen
@@ -306,11 +308,22 @@ internal fun WebAppsNavContent(navActions: OuterNavActions) {
         webAppsViewModel.eventHandler.receiveAsFlow().collect { handler ->
             handler(object : WebAppsScreenViewModel.Event {
                 override fun onRenameFailed() {
-                    Toast.makeText(context, "ホームのアイコンの名前を変更できませんでした。時間をおいて再度お試しください", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "アプリの名前を変更できませんでした。時間をおいて再度お試しください", Toast.LENGTH_SHORT).show()
                 }
 
                 override fun onDeleteFailed() {
                     Toast.makeText(context, "ホームのアイコンを更新できなかったため削除を中止しました。時間をおいて再度お試しください", Toast.LENGTH_SHORT).show()
+                }
+
+                override fun onApkInstallFinished(result: WebApkInstallResult) {
+                    val message = result.toUserMessage()
+                    if (message != null) {
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun requestUninstall(uninstallIntent: Intent) {
+                    context.startActivity(uninstallIntent)
                 }
 
                 override fun onPinNotSupported() {

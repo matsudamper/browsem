@@ -34,7 +34,7 @@ internal object WebAppLaunchUri {
         }
     }
 
-    private fun create(launchInfo: WebAppLaunchInfo): Uri {
+    fun create(launchInfo: WebAppLaunchInfo): Uri {
         return Uri.Builder()
             .scheme(SCHEME)
             .authority(WEB_APP_AUTHORITY)

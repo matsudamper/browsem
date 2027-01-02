@@ -136,6 +136,15 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!--
+            ウェブアプリごとにインストールした APK から起動する Activity。
+            APK 側のタスクの中で開くため、WebAppActivity と違い documentLaunchMode を指定しない。
+        -->
+        <activity
+            android:name=".WebApkHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!--
             向きの変更などで作り直すと受け取ったログイン情報が消えるため、構成変更は自前で受ける。
         -->
         <activity
