@@ -14,12 +14,14 @@ class WebApkBuilder(
     private val signingIdentity: WebApkSigningIdentity,
 ) {
     fun build(template: InputStream, spec: WebApkSpec, outputFile: File) {
-        val unsignedFile = File.createTempFile("webapk", ".unsigned.apk", outputFile.absoluteFile.parentFile)
-        try {
-            writeUnsignedApk(template = template, spec = spec, outputFile = unsignedFile)
-            sign(inputFile = unsignedFile, outputFile = outputFile)
-        } finally {
-            unsignedFile.delete()
+        template.use {
+            val unsignedFile = File.createTempFile("webapk", ".unsigned.apk", outputFile.absoluteFile.parentFile)
+            try {
+                writeUnsignedApk(template = it, spec = spec, outputFile = unsignedFile)
+                sign(inputFile = unsignedFile, outputFile = outputFile)
+            } finally {
+                unsignedFile.delete()
+            }
         }
     }
 
