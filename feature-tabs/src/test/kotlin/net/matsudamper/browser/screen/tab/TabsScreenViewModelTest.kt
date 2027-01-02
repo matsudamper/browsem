@@ -332,15 +332,6 @@ class TabsScreenViewModelTest {
             .listener.onClose()
     }
 
-    // -----------------------------------------------------------------------
-    // バグ2 再現テスト
-    // -----------------------------------------------------------------------
-
-    /**
-     * 再現シナリオ（1つ目のタブが割り当てられない問題）:
-     * 起動時に createDefaultGroupIfEmpty が呼ばれる前に tabStoreState に既にタブがある場合、
-     * そのタブが正しくグループに割り当てられること。
-     */
     @Test
     fun firstTab_isAssignedToDefaultGroup_onInitialization() = runTest(testDispatcher) {
         val tabStore = FakeTabStore()
@@ -362,22 +353,6 @@ class TabsScreenViewModelTest {
         )
     }
 
-    // -----------------------------------------------------------------------
-    // バグ1 再現テスト: Pager アニメーション中に中間ページが報告される問題
-    // -----------------------------------------------------------------------
-
-    /**
-     * 再現シナリオ:
-     * 1. グループが3つある（左・中・右）
-     * 2. ユーザーが右グループ（index=2）を選択 → onGroupSelected(2)
-     * 3. Pager がアニメーション中に中間ページ(1)を settledPage として報告
-     *    → onGroupPageChanged(1) が呼ばれる
-     * 4. この状態でタブを追加しても、右グループ（index=2）に割り当てられるべき
-     *
-     * 旧実装のバグ: onGroupPageChanged(1) が _activeGroupIndex を 1 に上書きし、
-     * 次のタブ追加が中グループに割り当てられてしまっていた。
-     * 新実装: programmaticScrollTarget によりアニメーション中の中間ページは無視される。
-     */
     @Test
     fun intermediatePageDuringAnimation_doesNotOverwriteActiveGroup() = runTest(testDispatcher) {
         val tabStore = FakeTabStore()
@@ -416,20 +391,6 @@ class TabsScreenViewModelTest {
         assertEquals("ユーザースワイプによるページ変更は反映される", 0, viewModel.activeGroupIndexFromUiState())
     }
 
-    // -----------------------------------------------------------------------
-    // 再起動後の activeGroupIndex 復元テスト
-    // -----------------------------------------------------------------------
-
-    /**
-     * 再現シナリオ（本修正のターゲット）:
-     * 1. 2つのグループがある（グループA=index0、グループB=index1）
-     * 2. グループBのタブを選択した状態でアプリが終了（selectedTabId がグループBのタブを指す）
-     * 3. アプリ再起動 → TabsScreenViewModel が生成される
-     * 4. タブ画面を開いたとき activeGroupIndex が 1（グループB）になっていること
-     *
-     * 修正前: _activeGroupIndex が常に 0 で初期化されるためグループAが表示されていた
-     * 修正後: 選択中タブのグループを検索して activeGroupIndex を復元する
-     */
     @Test
     fun activeGroupIndex_isRestoredFromSelectedTab_onRestart() = runTest(testDispatcher) {
         val tabStore = FakeTabStore()
@@ -522,22 +483,6 @@ class TabsScreenViewModelTest {
         )
     }
 
-    // -----------------------------------------------------------------------
-    // バグ再現テスト: 別グループのタブを閉じると activeGroupIndex が変わる問題
-    // -----------------------------------------------------------------------
-
-    /**
-     * 再現シナリオ:
-     * 1. グループAにアクティブなタブ（tab-a）がある
-     * 2. グループBにタブ（tab-b）がある（選択されていない）
-     * 3. ユーザーがグループBを表示中（activeGroupIndex = 1）
-     * 4. グループBのタブ（tab-b）を閉じる
-     * 5. 期待: activeGroupIndex は 1 のまま（グループBにとどまる）
-     *
-     * バグ: tabStoreState が emit されると selectedTabId の collect が再発火し、
-     * selectedTabId="tab-a" → グループA(index=0) と再計算して
-     * activeGroupIndex を 0 に上書きしてしまう。
-     */
     @Test
     fun closingTabInOtherGroup_doesNotJumpToActiveTabGroup() = runTest(testDispatcher) {
         val tabStore = FakeTabStore()
@@ -571,9 +516,6 @@ class TabsScreenViewModelTest {
         viewModel.closeTabById("tab-b")
         advanceUntilIdle()
 
-        // 期待: グループBのままでいるべき（activeGroupIndex = 1）
-        // バグ: tabStoreState の emit で collect が再発火し、
-        //        selectedTabId="tab-a" → グループA(index=0) に戻ってしまう
         assertEquals(
             "アクティブでないグループのタブを閉じても activeGroupIndex は変わらないべき",
             1,
@@ -618,12 +560,6 @@ class TabsScreenViewModelTest {
      * 仕様: 選択中タブを閉じたら、確定（Snackbar 消滅）を待たずにその時点で実際に閉じ、
      * 次のタブへ選択を切り替える。確定時には選択タブが変わらないため、
      * 別グループを表示していても表示グループが勝手に戻らない。
-     *
-     * 再現シナリオ（元バグ）:
-     * 1. グループA のアクティブタブを閉じる
-     * 2. グループB（index=1）へ表示を切り替える
-     * 3. Snackbar 消滅で確定 → 旧実装では選択タブがグループA のタブへ変わり、
-     *    同期処理が表示をグループA へ戻していた
      */
     @Test
     fun closingSelectedTab_switchesSelectionImmediately_andGroupStaysAfterConfirm() = runTest(testDispatcher) {
@@ -788,19 +724,6 @@ class TabsScreenViewModelTest {
         assertTrue(recorder.selectedTabIds.isEmpty())
     }
 
-    /**
-     * 再現シナリオ（タブを削除してもタブ一覧を開き直すと復元されるバグ）:
-     * 1. タブを閉じる（この時点で実際に閉じられ、タブ数も即時に減る）
-     * 2. Snackbar の確定を待たずにタブ一覧画面から離れる
-     *    → onDispose で onConfirmCloseTab が呼ばれるが、その時点では
-     *      eventHandler の消費側（画面の LaunchedEffect）が破棄済みで
-     *      Channel に送ったイベントは処理されない
-     * 3. 期待: イベントが消費されなくてもタブは閉じられたままで、
-     *    保持していたセッションの破棄も確定される
-     *
-     * 旧実装のバグ: 閉鎖自体を eventHandler 経由で行っていたため、画面破棄時の
-     * 確定でイベントが失われ、タブが閉じられないまま残っていた。
-     */
     @Test
     fun closeTab_takesEffectImmediately_evenWhenEventIsNotConsumed() = runTest(testDispatcher) {
         val tabStore = FakeTabStore()

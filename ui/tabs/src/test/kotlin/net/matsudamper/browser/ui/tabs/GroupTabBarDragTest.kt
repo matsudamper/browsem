@@ -89,7 +89,6 @@ class GroupTabBarDragTest {
     @Test
     fun findGroupDropTargetIndex_doesNotBounceBackAfterMove() {
         // 並び替え後（currentIndex = 0）も中心がスロット0内にある限り移動しない。
-        // アニメーション中のアイテム位置を見て往復するデグレの回帰テスト
         val result = findGroupDropTargetIndex(
             slots = slots(),
             centerX = 60f,

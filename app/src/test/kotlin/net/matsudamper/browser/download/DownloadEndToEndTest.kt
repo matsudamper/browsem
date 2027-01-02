@@ -162,11 +162,11 @@ class DownloadEndToEndTest {
             }
         }
 
-        // 旧実装の再現: URLをGETで再取得 → 0バイト（これがバグ）
+        // URLをGETで再取得 → 0バイト
         val refetched = fetchAndSave("/download")
         assertEquals("URL再取得(GET)では0バイトになる", 0, refetched.bytes.size)
 
-        // 新実装: POSTで得たレスポンスのボディを直接保存 → 実データが保存される
+        // POSTで得たレスポンスのボディを直接保存 → 実データが保存される
         client.fetchPost(server.baseUrl + "/download", "password=secret".toByteArray()).use { response ->
             assertEquals(200, response.statusCode)
             val out = ByteArrayOutputStream()
