@@ -93,7 +93,10 @@ internal object HomeScreenIconFetcher {
                 parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
                     .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
             }.orEmpty(),
-            display = parseManifestDisplay(manifestJson ?: JSONObject()),
+            display = parseManifestDisplay(
+                manifest = manifestJson ?: JSONObject(),
+                hexColorFormat = if (webAppManifestJson == null) ManifestHexColorFormat.CSS else ManifestHexColorFormat.GECKO_VIEW,
+            ),
             isComplete = originalManifestJson != null && (maskableIconCandidates.isEmpty() || maskableIcon != null),
             shareTarget = originalManifestJson?.let { json ->
                 parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)

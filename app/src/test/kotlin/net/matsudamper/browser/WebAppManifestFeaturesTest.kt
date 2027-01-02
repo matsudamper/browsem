@@ -72,7 +72,7 @@ class WebAppManifestFeaturesTest {
     fun `表示方法と向きと背景色を読み取る`() {
         assertEquals(
             WebApkDisplay(mode = WebApkDisplayMode.STANDALONE, orientation = "portrait", backgroundColor = 0xFF112233.toInt()),
-            parseManifestDisplay(JSONObject("""{"display":"standalone","orientation":"portrait","background_color":"#123"}""")),
+            parseManifestDisplay(JSONObject("""{"display":"standalone","orientation":"portrait","background_color":"#123"}"""), ManifestHexColorFormat.CSS),
         )
     }
 
@@ -80,8 +80,19 @@ class WebAppManifestFeaturesTest {
     fun `表示方法の指定が無ければアドレスバーを表示する`() {
         assertEquals(
             WebApkDisplay(mode = WebApkDisplayMode.BROWSER, orientation = null, backgroundColor = null),
-            parseManifestDisplay(JSONObject("""{"background_color":"rgb(1 2 3)"}""")),
+            parseManifestDisplay(JSONObject("""{"background_color":"rgb(1 2 3)"}"""), ManifestHexColorFormat.CSS),
         )
+    }
+
+    @Test
+    fun `不透明度の付いた背景色を、形式に合わせて読み取る`() {
+        assertEquals(0xFF112233.toInt(), parseBackgroundColor("#ff112233", ManifestHexColorFormat.GECKO_VIEW))
+        assertEquals(0xFF112233.toInt(), parseBackgroundColor("#112233ff", ManifestHexColorFormat.CSS))
+        assertEquals(0xFF112233.toInt(), parseBackgroundColor("#123f", ManifestHexColorFormat.CSS))
+    }
+
+    private fun parseBackgroundColor(color: String, format: ManifestHexColorFormat): Int? {
+        return parseManifestDisplay(JSONObject().put("background_color", color), format).backgroundColor
     }
 
     private fun parseShareTarget(json: String): WebApkShareTarget? {
