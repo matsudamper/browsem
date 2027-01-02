@@ -25,6 +25,9 @@
         <meta-data
             android:name="net.matsudamper.browser.webapk.SHORTCUTS"
             android:value="WEBAPK_SHORTCUTS" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.SHARE_TARGET"
+            android:value="WEBAPK_SHARE_TARGET" />
 
         <activity
             android:name=".WebApkLaunchActivity"
@@ -49,6 +52,18 @@
                     android:host="WEBAPK_SCOPE_HOST"
                     android:pathPrefix="/WEBAPK_SCOPE_PATH"
                     android:scheme="WEBAPK_SCOPE_SCHEME" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WebApkShareActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="WEBAPK_SHARE_INTENT_ACTION" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

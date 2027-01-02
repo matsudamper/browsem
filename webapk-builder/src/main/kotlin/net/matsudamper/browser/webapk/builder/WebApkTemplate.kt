@@ -12,6 +12,8 @@ internal object WebApkTemplate {
     private const val SCOPE_HOST = "WEBAPK_SCOPE_HOST"
     private const val SHORTCUTS = "WEBAPK_SHORTCUTS"
     private const val SHORTCUT_AUTHORITY = "WEBAPK_SHORTCUT_AUTHORITY"
+    private const val SHARE_TARGET = "WEBAPK_SHARE_TARGET"
+    private const val SHARE_INTENT_ACTION = "WEBAPK_SHARE_INTENT_ACTION"
     private const val SCOPE_PATH = "/WEBAPK_SCOPE_PATH"
 
     fun manifestReplacements(spec: WebApkSpec): Map<String, String> = mapOf(
@@ -27,5 +29,12 @@ internal object WebApkTemplate {
         SCOPE_PATH to spec.scope.path.ifEmpty { "/" },
         SHORTCUTS to spec.shortcutsJson,
         SHORTCUT_AUTHORITY to spec.packageName + WebApkManifestValues.SHORTCUT_AUTHORITY_SUFFIX,
+        SHARE_TARGET to spec.shareTargetJson,
+        // マニフェストの要素は消せないため、共有を受け取らないアプリでは、どの Intent にも一致しない action にする
+        SHARE_INTENT_ACTION to if (spec.shareTargetJson.isEmpty()) {
+            "net.matsudamper.browser.webapk.SHARE_NOT_SUPPORTED"
+        } else {
+            "android.intent.action.SEND"
+        },
     )
 }

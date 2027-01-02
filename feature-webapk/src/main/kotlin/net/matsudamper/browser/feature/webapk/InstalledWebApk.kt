@@ -6,4 +6,5 @@ data class InstalledWebApk(
     val launchUri: String?,
     val scope: String?,
     internal val shortcutsJson: String?,
+    internal val shareTargetJson: String?,
 )

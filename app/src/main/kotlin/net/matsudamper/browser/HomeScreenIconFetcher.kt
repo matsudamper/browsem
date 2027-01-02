@@ -16,6 +16,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.matsudamper.browser.feature.webapk.WebApkIcon
+import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import net.matsudamper.browser.feature.webapk.WebApkShortcut
 import org.json.JSONObject
 
@@ -23,6 +24,7 @@ internal data class WebAppManifestInfo(
     val links: WebAppManifestLinks,
     val maskableIcon: Bitmap?,
     val shortcuts: List<WebApkShortcut>,
+    val shareTarget: WebApkShareTarget?,
 )
 
 internal object HomeScreenIconFetcher {
@@ -83,6 +85,9 @@ internal object HomeScreenIconFetcher {
                 parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
                     .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
             }.orEmpty(),
+            shareTarget = originalManifestJson?.let { json ->
+                parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
+            },
         )
     }
 
@@ -475,7 +480,7 @@ internal object HomeScreenIconFetcher {
 
     /**
      * @param manifest Gecko が解釈したマニフェスト。無ければ [originalManifest] と同じ
-     * @param originalManifest サイトに置かれたままのマニフェスト。Gecko は shortcuts を取り除くため、それはこちらから読む
+     * @param originalManifest サイトに置かれたままのマニフェスト。Gecko は shortcuts と share_target を取り除くため、それらはこちらから読む
      */
     private data class ManifestTexts(
         val manifest: FetchedText,

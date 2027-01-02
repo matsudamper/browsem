@@ -45,6 +45,7 @@ class WebApkManager(
             launchUri = request.launchUri,
             scope = request.scope,
             shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(request.shortcuts),
+            shareTargetJson = WebApkManifestValueEncoder.encodeShareTarget(request.shareTarget),
             createShortcutIcons = { renderShortcutIcons(request.shortcuts) },
             renderIcon = {
                 if (icon == null) {
@@ -62,7 +63,8 @@ class WebApkManager(
             ?: return WebApkInstallResult.Failed("アプリの起動先がわかりません")
         val scope = installed.scope
         val shortcutsJson = installed.shortcutsJson
-        if (scope == null || shortcutsJson == null) {
+        val shareTargetJson = installed.shareTargetJson
+        if (scope == null || shortcutsJson == null || shareTargetJson == null) {
             return WebApkInstallResult.Failed("APKをインストールし直してください")
         }
         return buildAndInstall(
@@ -71,6 +73,7 @@ class WebApkManager(
             launchUri = launchUri,
             scope = scope,
             shortcutsJson = shortcutsJson,
+            shareTargetJson = shareTargetJson,
             createShortcutIcons = { copyInstalledShortcutIcons(installed.packageName) },
             renderIcon = { copyInstalledIcon(installed.packageName) },
         )
@@ -88,6 +91,7 @@ class WebApkManager(
                 launchUri = applicationInfo.metaData?.getString(WebApkMetadata.LAUNCH_URI),
                 scope = applicationInfo.metaData?.getString(WebApkMetadata.SCOPE),
                 shortcutsJson = applicationInfo.metaData?.getString(WebApkMetadata.SHORTCUTS),
+                shareTargetJson = applicationInfo.metaData?.getString(WebApkMetadata.SHARE_TARGET),
             )
         }
     }
@@ -107,6 +111,7 @@ class WebApkManager(
         launchUri: String,
         scope: String,
         shortcutsJson: String,
+        shareTargetJson: String,
         createShortcutIcons: () -> Map<String, ByteArray>,
         renderIcon: () -> ByteArray,
     ): WebApkInstallResult {
@@ -128,6 +133,7 @@ class WebApkManager(
                         scope = scopeUri,
                         iconForegroundPng = renderIcon(),
                         shortcutsJson = shortcutsJson,
+                        shareTargetJson = shareTargetJson,
                         assets = createShortcutIcons(),
                     ),
                     outputFile = apk,

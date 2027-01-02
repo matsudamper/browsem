@@ -83,11 +83,20 @@ class WebApkBuilderTest {
     }
 
     @Test
+    fun 共有を受け取るアプリだけが共有のIntentに応答する() {
+        val supported = BinaryXmlStrings.read(readEntry(buildApk(label = "app", shareTargetJson = "{}"), "AndroidManifest.xml"))
+        val notSupported = BinaryXmlStrings.read(readEntry(buildApk(label = "app"), "AndroidManifest.xml"))
+
+        assertTrue("android.intent.action.SEND" in supported)
+        assertFalse("android.intent.action.SEND" in notSupported)
+    }
+
+    @Test
     fun アイコンとは別のファイルを追加できる() {
         assertArrayEquals(SHORTCUT_ICON, readEntry(buildApk(label = "app"), "assets/shortcut_icon_0.png"))
     }
 
-    private fun buildApk(label: String): File {
+    private fun buildApk(label: String, shareTargetJson: String = ""): File {
         val outputFile = temporaryFolder.newFile()
         WebApkBuilder(createSigningIdentity()).build(
             template = templateFile.inputStream(),
@@ -100,6 +109,7 @@ class WebApkBuilderTest {
                 scope = URI("https://Example.com/%E3%82%A2%E3%83%97%E3%83%AA/"),
                 iconForegroundPng = ICON,
                 shortcutsJson = "[]",
+                shareTargetJson = shareTargetJson,
                 assets = mapOf("shortcut_icon_0.png" to SHORTCUT_ICON),
             ),
             outputFile = outputFile,

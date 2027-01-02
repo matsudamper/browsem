@@ -114,6 +114,7 @@ internal class WebAppApkInstaller(
                 scope = manifest.links.scope,
                 icon = icon,
                 shortcuts = manifest.shortcuts,
+                shareTarget = manifest.shareTarget,
             ),
         )
         if (result is WebApkInstallResult.Installed) {

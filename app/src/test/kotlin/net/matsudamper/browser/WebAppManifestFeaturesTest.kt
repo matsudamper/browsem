@@ -1,7 +1,9 @@
 package net.matsudamper.browser
 
+import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,6 +41,37 @@ class WebAppManifestFeaturesTest {
         val shortcuts = parseManifestShortcuts(JSONObject("""{"shortcuts":[$items]}"""), MANIFEST_URL, links)
 
         assertEquals(listOf("1", "2", "3", "4"), shortcuts.map { it.name })
+    }
+
+    @Test
+    fun `GETの共有先を読み取る`() {
+        assertEquals(
+            WebApkShareTarget(action = "https://example.com/app/share", titleParam = "t", textParam = "body", urlParam = null),
+            parseShareTarget("""{"action":"share","params":{"title":"t","text":"body"}}"""),
+        )
+    }
+
+    @Test
+    fun `POSTの共有先には対応しない`() {
+        assertNull(parseShareTarget("""{"action":"share","method":"POST","params":{"text":"body"}}"""))
+    }
+
+    @Test
+    fun `テキストもURLも受け取らない共有先は使わない`() {
+        assertNull(parseShareTarget("""{"action":"share","params":{"title":"t"}}"""))
+    }
+
+    @Test
+    fun `範囲の外の共有先は使わない`() {
+        assertNull(parseShareTarget("""{"action":"/other","params":{"text":"body"}}"""))
+    }
+
+    private fun parseShareTarget(json: String): WebApkShareTarget? {
+        return parseManifestShareTarget(
+            manifest = JSONObject("""{"share_target":$json}"""),
+            manifestUrl = MANIFEST_URL,
+            links = links,
+        )
     }
 
     private companion object {
