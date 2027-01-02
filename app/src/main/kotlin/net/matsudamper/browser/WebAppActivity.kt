@@ -24,7 +24,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.matsudamper.browser.screen.browser.WebAppScreenViewModel
@@ -42,7 +43,9 @@ import org.mozilla.geckoview.GeckoRuntime
  */
 open class WebAppActivity : ComponentActivity() {
     private val geckoRuntimeInitializer: GeckoRuntimeInitializer by inject()
-    private val linkUrls = Channel<String>(Channel.UNLIMITED)
+
+    /** まだ開いていないリンク。開く前に Activity が作り直されても失わないよう保存する */
+    private val pendingLinkUrl = MutableStateFlow<String?>(null)
     private var geckoRuntime: GeckoRuntime? by mutableStateOf(null)
     private var pendingDownloadNotificationPermissionDeferred: CompletableDeferred<Unit>? = null
 
@@ -56,6 +59,7 @@ open class WebAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingLinkUrl.value = savedInstanceState?.getString(STATE_PENDING_LINK_URL)
         // GeckoRuntime の生成は設定値の読み出しを伴うため、メインスレッドをブロックせずに待つ。
         lifecycleScope.launch {
             val initialized = geckoRuntimeInitializer.initialize()
@@ -93,7 +97,10 @@ open class WebAppActivity : ComponentActivity() {
             }
 
             LaunchedEffect(browserViewModel) {
-                linkUrls.receiveAsFlow().collect { url -> callbacks.onOpenLink(url) }
+                pendingLinkUrl.filterNotNull().collect { url ->
+                    pendingLinkUrl.value = null
+                    callbacks.onOpenLink(url)
+                }
             }
 
             BrowserTheme(themeMode = uiState.settings.themeMode) {
@@ -175,7 +182,12 @@ open class WebAppActivity : ComponentActivity() {
 
     /** 表示中のアプリでリンクを開く。アプリと別のホストの URL は無視する */
     protected fun openLink(url: String) {
-        linkUrls.trySend(url)
+        pendingLinkUrl.value = url
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_LINK_URL, pendingLinkUrl.value)
     }
 
     private fun openNewTabInMainBrowser(url: String, referrerUrl: String?) {
@@ -254,5 +266,9 @@ open class WebAppActivity : ComponentActivity() {
         pendingDownloadNotificationPermissionDeferred = deferred
         requestDownloadNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         deferred.await()
+    }
+
+    private companion object {
+        private const val STATE_PENDING_LINK_URL = "pending_link_url"
     }
 }
