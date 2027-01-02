@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
+import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import java.io.File
@@ -24,15 +25,25 @@ internal class WebApkPackageInstaller(
 ) {
     private val packageInstaller = context.packageManager.packageInstaller
 
-    /** OS の確認画面を出し、ユーザーが答えて結果が出るまで待つ */
-    suspend fun install(apk: File, packageName: String): WebApkInstallResult {
-        val sessionId = withContext(Dispatchers.IO) { createSession(apk, packageName) }
-        val result = awaitResult { statusReceiver ->
+    /**
+     * 結果が出るまで待つ
+     * @param asksUser true なら OS の確認画面を出す。false なら、OS が確認を求めたときにインストールを取りやめる
+     */
+    suspend fun install(apk: File, packageName: String, asksUser: Boolean): WebApkInstallResult {
+        val sessionId = withContext(Dispatchers.IO) { createSession(apk, packageName, asksUser) }
+        val result = awaitResult(asksUser = asksUser) { statusReceiver ->
             packageInstaller.openSession(sessionId).use { it.commit(statusReceiver) }
         }
         return when (result.status) {
             PackageInstaller.STATUS_SUCCESS -> WebApkInstallResult.Installed
+
             PackageInstaller.STATUS_FAILURE_ABORTED -> WebApkInstallResult.Aborted
+
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                packageInstaller.abandonSession(sessionId)
+                WebApkInstallResult.Aborted
+            }
+
             else -> WebApkInstallResult.Failed(result.message)
         }
     }
@@ -42,13 +53,13 @@ internal class WebApkPackageInstaller(
      * @return ユーザーが断るなどして削除されなければ false
      */
     suspend fun uninstall(packageName: String): Boolean {
-        val result = awaitResult { statusReceiver ->
+        val result = awaitResult(asksUser = true) { statusReceiver ->
             packageInstaller.uninstall(packageName, statusReceiver)
         }
         return result.status == PackageInstaller.STATUS_SUCCESS
     }
 
-    private suspend fun awaitResult(startOperation: (statusReceiver: IntentSender) -> Unit): OperationResult {
+    private suspend fun awaitResult(asksUser: Boolean, startOperation: (statusReceiver: IntentSender) -> Unit): OperationResult {
         val action = "${context.packageName}.WEBAPK_STATUS.${UUID.randomUUID()}"
         val statuses = Channel<Intent>(Channel.UNLIMITED)
         val receiver = object : BroadcastReceiver() {
@@ -59,15 +70,18 @@ internal class WebApkPackageInstaller(
         ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
         return try {
             startOperation(createStatusIntent(action).intentSender)
-            statuses.receiveAsFlow().mapNotNull { handleStatus(it) }.first()
+            statuses.receiveAsFlow().mapNotNull { handleStatus(intent = it, asksUser = asksUser) }.first()
         } finally {
             context.unregisterReceiver(receiver)
         }
     }
 
-    private fun createSession(apk: File, packageName: String): Int {
+    private fun createSession(apk: File, packageName: String, asksUser: Boolean): Int {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(packageName)
+            if (!asksUser && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
         }
         val sessionId = packageInstaller.createSession(params)
         try {
@@ -95,9 +109,9 @@ internal class WebApkPackageInstaller(
     }
 
     /** @return ユーザーの確認待ちで、まだ結果が出ていなければ null */
-    private suspend fun handleStatus(intent: Intent): OperationResult? {
+    private suspend fun handleStatus(intent: Intent, asksUser: Boolean): OperationResult? {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        val confirmIntent = if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        val confirmIntent = if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && asksUser) {
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
         } else {
             null

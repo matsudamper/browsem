@@ -38,12 +38,26 @@ class WebApkManager(
     suspend fun install(request: WebApkInstallRequest): WebApkInstallResult {
         val packageName = packageNames.fromWebAppId(request.webAppId)
             ?: return WebApkInstallResult.Failed("アプリの ID が不正です")
-        return buildAndInstall(packageName = packageName, label = request.label) { encodeContents(request.contents) }
+        return buildAndInstall(packageName = packageName, label = request.label, asksUser = true) { encodeContents(request.contents) }
     }
 
     /** 名前だけを変えた APK で上書きする */
     suspend fun updateLabel(installed: InstalledWebApk, label: String): WebApkInstallResult {
-        return buildAndInstall(packageName = installed.packageName, label = label) { copyInstalledContents(installed) }
+        return buildAndInstall(packageName = installed.packageName, label = label, asksUser = true) { copyInstalledContents(installed) }
+    }
+
+    /**
+     * 中身が変わっていれば、確認を出さずに上書きする。
+     * OS が確認を求める場合は更新しない。
+     */
+    suspend fun updateContents(installed: InstalledWebApk, contents: WebApkContents) {
+        val encoded = withContext(Dispatchers.IO) { encodeContents(contents) }
+        if (encoded.contentHash == installed.contentHash) return
+        buildAndInstall(
+            packageName = installed.packageName,
+            label = installed.label,
+            asksUser = false,
+        ) { encoded }
     }
 
     fun findInstalled(webAppId: WebAppId): InstalledWebApk? {
@@ -61,6 +75,7 @@ class WebApkManager(
                     ?.let { WebApkManifestValueEncoder.decodeDisplay(it) },
                 shortcutsJson = applicationInfo.metaData?.getString(WebApkMetadata.SHORTCUTS),
                 shareTargetJson = applicationInfo.metaData?.getString(WebApkMetadata.SHARE_TARGET),
+                contentHash = applicationInfo.metaData?.getString(WebApkMetadata.CONTENT_HASH),
             )
         }
     }
@@ -77,6 +92,7 @@ class WebApkManager(
     private suspend fun buildAndInstall(
         packageName: String,
         label: String,
+        asksUser: Boolean,
         createContents: () -> EncodedWebApkContents?,
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
@@ -103,11 +119,12 @@ class WebApkManager(
                         displayJson = WebApkManifestValueEncoder.encodeDisplay(contents.display),
                         backgroundColor = contents.display.backgroundColor,
                         assets = contents.assets,
+                        contentHash = contents.contentHash,
                     ),
                     outputFile = apk,
                 )
             }
-            val result = installer.install(apk = apk, packageName = packageName)
+            val result = installer.install(apk = apk, packageName = packageName, asksUser = asksUser)
             if (result is WebApkInstallResult.Installed) {
                 publishShortcuts(packageName)
             }
@@ -143,18 +160,33 @@ class WebApkManager(
     }
 
     private fun encodeContents(contents: WebApkContents): EncodedWebApkContents {
+        val iconForegroundPng = if (contents.icon == null) {
+            WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
+        } else {
+            WebApkIconRenderer.render(contents.icon)
+        }
+        val shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(contents.shortcuts)
+        val shareTargetJson = WebApkManifestValueEncoder.encodeShareTarget(contents.shareTarget)
+        val assets = renderShortcutIcons(contents.shortcuts)
         return EncodedWebApkContents(
             launchUri = contents.launchUri,
             scope = contents.scope,
-            iconForegroundPng = if (contents.icon == null) {
-                WebApkIconRenderer.render(context.applicationInfo.loadIcon(packageManager))
-            } else {
-                WebApkIconRenderer.render(contents.icon)
-            },
-            shortcutsJson = WebApkManifestValueEncoder.encodeShortcuts(contents.shortcuts),
-            shareTargetJson = WebApkManifestValueEncoder.encodeShareTarget(contents.shareTarget),
+            iconForegroundPng = iconForegroundPng,
+            shortcutsJson = shortcutsJson,
+            shareTargetJson = shareTargetJson,
             display = contents.display,
-            assets = renderShortcutIcons(contents.shortcuts),
+            assets = assets,
+            contentHash = calculateContentHash(
+                // 雛形を更新したときも、インストール済みの APK を作り直す
+                context.assets.open(TEMPLATE_ASSET_NAME).use { it.readBytes() },
+                contents.launchUri.toByteArray(),
+                contents.scope.toByteArray(),
+                iconForegroundPng,
+                shortcutsJson.toByteArray(),
+                shareTargetJson.toByteArray(),
+                WebApkManifestValueEncoder.encodeDisplay(contents.display).toByteArray(),
+                *assets.toSortedMap().values.toTypedArray(),
+            ),
         )
     }
 
@@ -164,7 +196,8 @@ class WebApkManager(
             installed.scope == null ||
             installed.display == null ||
             installed.shortcutsJson == null ||
-            installed.shareTargetJson == null
+            installed.shareTargetJson == null ||
+            installed.contentHash == null
         ) {
             null
         } else {
@@ -176,6 +209,7 @@ class WebApkManager(
                 shareTargetJson = installed.shareTargetJson,
                 display = installed.display,
                 assets = copyInstalledShortcutIcons(installed.packageName),
+                contentHash = installed.contentHash,
             )
         }
     }

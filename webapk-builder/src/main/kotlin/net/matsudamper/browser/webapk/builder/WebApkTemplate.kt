@@ -10,6 +10,7 @@ internal object WebApkTemplate {
     private const val SCOPE = "WEBAPK_SCOPE"
     private const val SCOPE_SCHEME = "WEBAPK_SCOPE_SCHEME"
     private const val SCOPE_HOST = "WEBAPK_SCOPE_HOST"
+    private const val CONTENT_HASH = "WEBAPK_CONTENT_HASH"
     private const val DISPLAY = "WEBAPK_DISPLAY"
     private const val SHORTCUTS = "WEBAPK_SHORTCUTS"
     private const val SHORTCUT_AUTHORITY = "WEBAPK_SHORTCUT_AUTHORITY"
@@ -38,6 +39,7 @@ internal object WebApkTemplate {
         SCOPE_SCHEME to spec.scope.scheme.lowercase(),
         SCOPE_HOST to spec.scope.host.lowercase(),
         SCOPE_PATH to spec.scope.path.ifEmpty { "/" },
+        CONTENT_HASH to spec.contentHash,
         DISPLAY to spec.displayJson,
         SHORTCUTS to spec.shortcutsJson,
         SHORTCUT_AUTHORITY to spec.packageName + WebApkManifestValues.SHORTCUT_AUTHORITY_SUFFIX,

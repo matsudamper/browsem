@@ -2,6 +2,7 @@ package net.matsudamper.browser
 
 import android.content.Intent
 import android.os.Bundle
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.feature.webapk.InstalledWebApk
 import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.webapk.builder.WebApkMetadata
@@ -10,12 +11,26 @@ import org.koin.android.ext.android.inject
 /** ウェブアプリごとにインストールした APK から、その APK のタスクの中で開く画面 */
 class WebApkHostActivity : WebAppActivity() {
     private val webApkManager: WebApkManager by inject()
+    private val visibleWebApks: VisibleWebApks by inject()
+    private val webAppId: WebAppId?
+        get() = (WebAppLaunchUri.parse(intent.data) as? WebAppLaunchTarget.Registered)?.webAppId
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             handleRequestFrom(intent)
         }
+        webAppId?.let { WebAppApkUpdateWorker.schedule(context = applicationContext, webAppId = it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        webAppId?.let { visibleWebApks.onShown(it) }
+    }
+
+    override fun onStop() {
+        webAppId?.let { visibleWebApks.onHidden(it) }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

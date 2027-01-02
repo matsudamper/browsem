@@ -25,8 +25,11 @@ import net.matsudamper.browser.GeckoDownloadManager
 import net.matsudamper.browser.GeckoRuntimeInitializer
 import net.matsudamper.browser.MainBrowserSessionHolder
 import net.matsudamper.browser.MainStartupViewModel
+import net.matsudamper.browser.VisibleWebApks
 import net.matsudamper.browser.WebApkHostActivity
 import net.matsudamper.browser.WebAppApkInstaller
+import net.matsudamper.browser.WebAppApkUpdateWorker
+import net.matsudamper.browser.WebAppApkUpdater
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
 import net.matsudamper.browser.WebAppRenamer
@@ -392,6 +395,22 @@ internal fun webAppRenamer(
         webAppRepository = webAppRepository,
         webAppShortcutManager = webAppShortcutManager,
         webApkManager = webApkManager,
+    )
+}
+
+@Single
+internal fun visibleWebApks(): VisibleWebApks = VisibleWebApks()
+
+@Factory
+internal fun webAppApkUpdater(
+    webApkManager: WebApkManager,
+    webAppRepository: WebAppRepository,
+    visibleWebApks: VisibleWebApks,
+): WebAppApkUpdater {
+    return WebAppApkUpdater(
+        webApkManager = webApkManager,
+        webAppRepository = webAppRepository,
+        visibleWebApks = visibleWebApks,
     )
 }
 
@@ -871,3 +890,11 @@ internal fun downloadWorker(
     workerParameters: WorkerParameters,
     geckoRuntimeInitializer: GeckoRuntimeInitializer,
 ): DownloadWorker = DownloadWorker(context, workerParameters, geckoRuntimeInitializer)
+
+@KoinWorker
+@Qualifier(WebAppApkUpdateWorker::class)
+internal fun webAppApkUpdateWorker(
+    context: Context,
+    workerParameters: WorkerParameters,
+    webAppApkUpdater: WebAppApkUpdater,
+): WebAppApkUpdateWorker = WebAppApkUpdateWorker(context, workerParameters, webAppApkUpdater)

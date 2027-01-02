@@ -31,6 +31,9 @@
         <meta-data
             android:name="net.matsudamper.browser.webapk.DISPLAY"
             android:value="WEBAPK_DISPLAY" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.CONTENT_HASH"
+            android:value="WEBAPK_CONTENT_HASH" />
 
         <activity
             android:name=".WebApkLaunchActivity"

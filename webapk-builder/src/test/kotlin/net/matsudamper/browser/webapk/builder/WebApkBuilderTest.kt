@@ -129,6 +129,7 @@ class WebApkBuilderTest {
                 displayJson = "{}",
                 backgroundColor = BACKGROUND_COLOR,
                 assets = mapOf("shortcut_icon_0.png" to SHORTCUT_ICON),
+                contentHash = "hash",
             ),
             outputFile = outputFile,
         )

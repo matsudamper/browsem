@@ -16,6 +16,9 @@ object WebApkMetadata {
     /** 表示方法の JSON */
     const val DISPLAY = "net.matsudamper.browser.webapk.DISPLAY"
 
+    /** APK の中身が変わったかを比べるためのハッシュ */
+    const val CONTENT_HASH = "net.matsudamper.browser.webapk.CONTENT_HASH"
+
     /** アドレスバーを隠すアプリで、アドレスバーを表示して開くとき true */
     const val EXTRA_SHOW_TOOLBAR = "net.matsudamper.browser.webapk.SHOW_TOOLBAR"
 

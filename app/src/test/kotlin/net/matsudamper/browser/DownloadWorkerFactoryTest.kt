@@ -42,4 +42,24 @@ class DownloadWorkerFactoryTest {
         assertTrue(worker is DownloadWorker)
         assertEquals(workId, worker?.id)
     }
+
+    @Test
+    fun `WorkManagerのクラス名検索でWebAppApkUpdateWorkerを生成できる`() {
+        val context = mockk<Application>(relaxed = true)
+        startKoin {
+            androidContext(context)
+            modules(
+                BrowserAppModule().appModule(),
+                module { single { mockk<WebAppApkUpdater>() } },
+            )
+        }
+
+        val worker = KoinWorkerFactory().createWorker(
+            context,
+            WebAppApkUpdateWorker::class.java.name,
+            mockk<WorkerParameters>(relaxed = true),
+        )
+
+        assertTrue(worker is WebAppApkUpdateWorker)
+    }
 }

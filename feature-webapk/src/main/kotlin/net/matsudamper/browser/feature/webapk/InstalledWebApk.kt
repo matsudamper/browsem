@@ -11,4 +11,5 @@ data class InstalledWebApk(
     val display: WebApkDisplay?,
     internal val shortcutsJson: String?,
     internal val shareTargetJson: String?,
+    internal val contentHash: String?,
 )

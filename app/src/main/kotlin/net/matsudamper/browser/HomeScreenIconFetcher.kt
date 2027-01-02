@@ -21,12 +21,14 @@ import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import net.matsudamper.browser.feature.webapk.WebApkShortcut
 import org.json.JSONObject
 
+/** @param isComplete サイトのマニフェストと、そこで指定されたアプリのアイコンを取得できたか */
 internal data class WebAppManifestInfo(
     val links: WebAppManifestLinks,
     val maskableIcon: Bitmap?,
     val shortcuts: List<WebApkShortcut>,
     val shareTarget: WebApkShareTarget?,
     val display: WebApkDisplay,
+    val isComplete: Boolean,
 )
 
 internal object HomeScreenIconFetcher {
@@ -79,15 +81,20 @@ internal object HomeScreenIconFetcher {
         val originalManifest = manifestTexts?.originalManifest
         val originalManifestJson = originalManifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
         val originalManifestUrl = originalManifest?.finalUri?.toString().orEmpty()
+        // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
+        val maskableIconCandidates = manifest?.let { parseMaskableIconCandidates(it) }.orEmpty()
+        val maskableIcon = runInterruptibleWithTimeout {
+            maskableIconCandidates.firstNotNullOfOrNull { fetchBitmap(it.url) }
+        }
         return WebAppManifestInfo(
             links = resolvedLinks,
-            // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
-            maskableIcon = manifest?.let { runInterruptibleWithTimeout { fetchMaskableIconBlocking(it) } },
+            maskableIcon = maskableIcon,
             shortcuts = originalManifestJson?.let { json ->
                 parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
                     .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
             }.orEmpty(),
             display = parseManifestDisplay(manifestJson ?: JSONObject()),
+            isComplete = originalManifestJson != null && (maskableIconCandidates.isEmpty() || maskableIcon != null),
             shareTarget = originalManifestJson?.let { json ->
                 parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
             },
@@ -138,7 +145,7 @@ internal object HomeScreenIconFetcher {
         return manifest?.let { ManifestTexts(manifest = it, originalManifest = originalManifest) }
     }
 
-    private fun fetchMaskableIconBlocking(manifest: FetchedText): Bitmap? {
+    private fun parseMaskableIconCandidates(manifest: FetchedText): List<IconCandidate> {
         return parseManifestIconCandidates(
             manifestJson = manifest.body,
             fallbackBaseUri = manifest.finalUri,
@@ -147,7 +154,6 @@ internal object HomeScreenIconFetcher {
             .filter { it.isMaskable }
             .map { it.withScalableSize() }
             .sortedByDescending { it.size }
-            .firstNotNullOfOrNull { fetchBitmap(it.url) }
     }
 
     private fun fetchIconBlocking(pageUrl: String, webAppManifestJson: String?): Bitmap? {

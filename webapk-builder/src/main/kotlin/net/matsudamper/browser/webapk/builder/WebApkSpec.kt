@@ -25,4 +25,5 @@ class WebApkSpec(
     val displayJson: String,
     val backgroundColor: Int?,
     val assets: Map<String, ByteArray>,
+    val contentHash: String,
 )
