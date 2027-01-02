@@ -443,7 +443,7 @@ private class PageCallbacksImpl(
             }
 
             is AddToHomeScreenTarget.RegisteredWebApp -> {
-                services.webAppApkInstaller.install(target = target, label = label, favicon = favicon)
+                services.webAppApkInstaller.install(target = target, favicon = favicon)
             }
         }
     }

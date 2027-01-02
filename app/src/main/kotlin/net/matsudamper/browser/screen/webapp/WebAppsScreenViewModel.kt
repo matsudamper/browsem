@@ -201,7 +201,6 @@ internal class WebAppsScreenViewModel(
                 override fun onClickInstallApk() {
                     webAppApkInstaller.install(
                         target = webApp.toAddToHomeScreenTarget(),
-                        label = webApp.title,
                         favicon = null,
                     )
                 }

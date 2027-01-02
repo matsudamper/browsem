@@ -44,17 +44,23 @@ internal class WebAppApkInstaller(
         }
     }
 
-    /** @param favicon 無ければ起動ページから取得する */
-    fun install(target: AddToHomeScreenTarget.RegisteredWebApp, label: String, favicon: Bitmap?) {
+    /**
+     * APK の名前は登録済みの名前にする。
+     * @param favicon 無ければ起動ページから取得する
+     */
+    fun install(target: AddToHomeScreenTarget.RegisteredWebApp, favicon: Bitmap?) {
         applicationScope.launch {
+            val icon = favicon ?: fetchAddToHomeScreenIcon(pageUrl = target.url)
+            // アイコンの取得中に名前を変えられることがあるため、取得後に読む
+            val title = webAppRepository.getWebApp(target.webAppId)?.title ?: target.title
             val result = installApk(
                 launchInfo = WebAppLaunchInfo(
                     webAppId = target.webAppId,
                     startUrl = target.url,
                     profileId = target.profileId,
                 ),
-                label = label.ifBlank { target.url },
-                favicon = favicon ?: fetchAddToHomeScreenIcon(pageUrl = target.url),
+                label = title,
+                favicon = icon,
             )
             showResult(result)
         }
