@@ -63,6 +63,7 @@ open class WebAppActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLinkUrl.value = savedInstanceState?.getString(STATE_PENDING_LINK_URL)
+        isToolbarRequested.value = savedInstanceState?.getBoolean(STATE_TOOLBAR_REQUESTED) == true
         // GeckoRuntime の生成は設定値の読み出しを伴うため、メインスレッドをブロックせずに待つ。
         lifecycleScope.launch {
             val initialized = geckoRuntimeInitializer.initialize()
@@ -215,6 +216,7 @@ open class WebAppActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_LINK_URL, pendingLinkUrl.value)
+        outState.putBoolean(STATE_TOOLBAR_REQUESTED, isToolbarRequested.value)
     }
 
     private fun openNewTabInMainBrowser(url: String, referrerUrl: String?) {
@@ -297,5 +299,6 @@ open class WebAppActivity : ComponentActivity() {
 
     private companion object {
         private const val STATE_PENDING_LINK_URL = "pending_link_url"
+        private const val STATE_TOOLBAR_REQUESTED = "toolbar_requested"
     }
 }
