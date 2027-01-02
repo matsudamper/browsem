@@ -38,25 +38,37 @@ class WebApkManager(
     suspend fun install(request: WebApkInstallRequest): WebApkInstallResult {
         val packageName = packageNames.fromWebAppId(request.webAppId)
             ?: return WebApkInstallResult.Failed("アプリの ID が不正です")
-        return buildAndInstall(packageName = packageName, label = request.label, asksUser = true) { encodeContents(request.contents) }
+        return buildAndInstall(
+            packageName = packageName,
+            label = request.label,
+            asksUser = true,
+            canInstall = { true },
+        ) { encodeContents(request.contents) }
     }
 
     /** 名前だけを変えた APK で上書きする */
     suspend fun updateLabel(installed: InstalledWebApk, label: String): WebApkInstallResult {
-        return buildAndInstall(packageName = installed.packageName, label = label, asksUser = true) { copyInstalledContents(installed) }
+        return buildAndInstall(
+            packageName = installed.packageName,
+            label = label,
+            asksUser = true,
+            canInstall = { true },
+        ) { copyInstalledContents(installed) }
     }
 
     /**
      * 中身が変わっていれば、確認を出さずに上書きする。
-     * OS が確認を求める場合は更新しない。
+     * OS が確認を求める場合や、更新の準備中に名前を変えられた場合は更新しない。
+     * @param canReplace インストールの直前に呼び、false なら更新しない
      */
-    suspend fun updateContents(installed: InstalledWebApk, contents: WebApkContents) {
+    suspend fun updateContents(installed: InstalledWebApk, contents: WebApkContents, canReplace: () -> Boolean) {
         val encoded = withContext(Dispatchers.IO) { encodeContents(contents) }
         if (encoded.contentHash == installed.contentHash) return
         buildAndInstall(
             packageName = installed.packageName,
             label = installed.label,
             asksUser = false,
+            canInstall = { canReplace() && findLabel(installed.packageName) == installed.label },
         ) { encoded }
     }
 
@@ -68,7 +80,7 @@ class WebApkManager(
         } else {
             InstalledWebApk(
                 packageName = applicationInfo.packageName,
-                label = applicationInfo.loadLabel(packageManager).toString(),
+                label = loadLabel(applicationInfo),
                 launchUri = applicationInfo.metaData?.getString(WebApkMetadata.LAUNCH_URI),
                 scope = applicationInfo.metaData?.getString(WebApkMetadata.SCOPE),
                 display = applicationInfo.metaData?.getString(WebApkMetadata.DISPLAY)
@@ -93,6 +105,7 @@ class WebApkManager(
         packageName: String,
         label: String,
         asksUser: Boolean,
+        canInstall: () -> Boolean,
         createContents: () -> EncodedWebApkContents?,
     ): WebApkInstallResult {
         val apk = File(context.cacheDir, "$packageName-${UUID.randomUUID()}.apk")
@@ -124,6 +137,7 @@ class WebApkManager(
                     outputFile = apk,
                 )
             }
+            if (!canInstall()) return WebApkInstallResult.Aborted
             val result = installer.install(apk = apk, packageName = packageName, asksUser = asksUser)
             if (result is WebApkInstallResult.Installed) {
                 publishShortcuts(packageName)
@@ -185,7 +199,7 @@ class WebApkManager(
                 shortcutsJson.toByteArray(),
                 shareTargetJson.toByteArray(),
                 WebApkManifestValueEncoder.encodeDisplay(contents.display).toByteArray(),
-                *assets.toSortedMap().values.toTypedArray(),
+                *assets.toSortedMap().flatMap { (name, content) -> listOf(name.toByteArray(), content) }.toTypedArray(),
             ),
         )
     }
@@ -242,6 +256,10 @@ class WebApkManager(
             ResourcesCompat.getDrawable(resources, iconId, null) as AdaptiveIconDrawable,
         )
     }
+
+    private fun findLabel(packageName: String): String? = findApplicationInfo(packageName)?.let { loadLabel(it) }
+
+    private fun loadLabel(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(packageManager).toString()
 
     private fun findApplicationInfo(packageName: String): ApplicationInfo? {
         return try {

@@ -21,13 +21,17 @@ import net.matsudamper.browser.feature.webapk.WebApkShareTarget
 import net.matsudamper.browser.feature.webapk.WebApkShortcut
 import org.json.JSONObject
 
-/** @param isComplete サイトのマニフェストと、そこで指定されたアプリのアイコンを取得できたか */
+/**
+ * @param iconUrls マニフェストが指定するアプリのアイコン。使いたい順に並ぶ
+ * @param isComplete サイトのマニフェストと、そこで指定された maskable アイコンやショートカットのアイコンを取得できたか
+ */
 internal data class WebAppManifestInfo(
     val links: WebAppManifestLinks,
     val maskableIcon: Bitmap?,
     val shortcuts: List<WebApkShortcut>,
     val shareTarget: WebApkShareTarget?,
     val display: WebApkDisplay,
+    val iconUrls: List<String>,
     val isComplete: Boolean,
 )
 
@@ -82,42 +86,51 @@ internal object HomeScreenIconFetcher {
         val originalManifestJson = originalManifest?.let { runCatching { JSONObject(it.body) }.getOrNull() }
         val originalManifestUrl = originalManifest?.finalUri?.toString().orEmpty()
         // アイコンの取得が時間切れになっても開始ページと範囲は使えるよう、別に取得する
-        val maskableIconCandidates = manifest?.let { parseMaskableIconCandidates(it) }.orEmpty()
+        val iconCandidates = manifest?.let { parseSortedIconCandidates(it) }.orEmpty()
+        val maskableIconCandidates = iconCandidates.filter { it.isMaskable }
         val maskableIcon = runInterruptibleWithTimeout {
             maskableIconCandidates.firstNotNullOfOrNull { fetchBitmap(it.url) }
         }
+        val shortcuts = originalManifestJson?.let { json ->
+            parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
+                .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
+        }.orEmpty()
         return WebAppManifestInfo(
             links = resolvedLinks,
             maskableIcon = maskableIcon,
-            shortcuts = originalManifestJson?.let { json ->
-                parseManifestShortcuts(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
-                    .map { shortcut -> fetchShortcutIcon(shortcut, originalManifest) }
-            }.orEmpty(),
+            shortcuts = shortcuts.map { it.shortcut },
             display = parseManifestDisplay(
                 manifest = manifestJson ?: JSONObject(),
                 hexColorFormat = if (webAppManifestJson == null) ManifestHexColorFormat.CSS else ManifestHexColorFormat.GECKO_VIEW,
             ),
-            isComplete = originalManifestJson != null && (maskableIconCandidates.isEmpty() || maskableIcon != null),
+            iconUrls = iconCandidates.map { it.url },
+            isComplete = originalManifestJson != null &&
+                (maskableIconCandidates.isEmpty() || maskableIcon != null) &&
+                shortcuts.none { it.isIconMissing },
             shareTarget = originalManifestJson?.let { json ->
                 parseManifestShareTarget(manifest = json, manifestUrl = originalManifestUrl, links = resolvedLinks)
             },
         )
     }
 
-    private suspend fun fetchShortcutIcon(shortcut: WebAppManifestShortcut, manifest: FetchedText): WebApkShortcut {
-        val icon = runInterruptibleWithTimeout {
-            parseManifestIconCandidates(
-                manifestJson = shortcut.json.toString(),
-                fallbackBaseUri = manifest.finalUri,
-                source = IconSource.LinkedManifest,
-            )
-                .map { it.withScalableSize() }
-                .sortedByDescending { it.size }
-                .firstNotNullOfOrNull { candidate ->
-                    fetchBitmap(candidate.url)?.let { WebApkIcon(bitmap = it, isMaskable = candidate.isMaskable) }
-                }
+    /** @return 取得できなければ null */
+    suspend fun fetchFirstIcon(iconUrls: List<String>): Bitmap? {
+        return runInterruptibleWithTimeout {
+            iconUrls.take(MAX_ICON_FETCH_ATTEMPTS).firstNotNullOfOrNull { fetchBitmap(it) }?.scaleForShortcut()
         }
-        return WebApkShortcut(name = shortcut.name, url = shortcut.url, icon = icon)
+    }
+
+    private suspend fun fetchShortcutIcon(shortcut: WebAppManifestShortcut, manifest: FetchedText): FetchedShortcut {
+        val candidates = parseSortedIconCandidates(manifest.copy(body = shortcut.json.toString()))
+        val icon = runInterruptibleWithTimeout {
+            candidates.firstNotNullOfOrNull { candidate ->
+                fetchBitmap(candidate.url)?.let { WebApkIcon(bitmap = it, isMaskable = candidate.isMaskable) }
+            }
+        }
+        return FetchedShortcut(
+            shortcut = WebApkShortcut(name = shortcut.name, url = shortcut.url, icon = icon),
+            isIconMissing = candidates.isNotEmpty() && icon == null,
+        )
     }
 
     private suspend fun <T> runInterruptibleWithTimeout(block: () -> T?): T? {
@@ -151,13 +164,12 @@ internal object HomeScreenIconFetcher {
         return manifest?.let { ManifestTexts(manifest = it, originalManifest = originalManifest) }
     }
 
-    private fun parseMaskableIconCandidates(manifest: FetchedText): List<IconCandidate> {
+    private fun parseSortedIconCandidates(manifest: FetchedText): List<IconCandidate> {
         return parseManifestIconCandidates(
             manifestJson = manifest.body,
             fallbackBaseUri = manifest.finalUri,
             source = IconSource.LinkedManifest,
         )
-            .filter { it.isMaskable }
             .map { it.withScalableSize() }
             .sortedByDescending { it.size }
     }
@@ -500,6 +512,12 @@ internal object HomeScreenIconFetcher {
     private data class ManifestTexts(
         val manifest: FetchedText,
         val originalManifest: FetchedText?,
+    )
+
+    /** @param isIconMissing アイコンの指定があるのに取得できなかったか */
+    private data class FetchedShortcut(
+        val shortcut: WebApkShortcut,
+        val isIconMissing: Boolean,
     )
 
     private data class HtmlIconCandidates(

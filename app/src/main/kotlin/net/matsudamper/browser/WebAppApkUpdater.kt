@@ -23,11 +23,14 @@ internal class WebAppApkUpdater(
         if (visibleWebApks.isVisible(webAppId)) return false
         val update = findUpdate(webAppId)
         if (update != null) {
-            // 取得している間に開かれることがある
-            if (visibleWebApks.isVisible(webAppId)) return false
-            webApkManager.updateContents(installed = update.installed, contents = update.contents)
+            // サイトからの取得や APK の作成の間に開かれることがある
+            webApkManager.updateContents(
+                installed = update.installed,
+                contents = update.contents,
+                canReplace = { !visibleWebApks.isVisible(webAppId) },
+            )
         }
-        return true
+        return !visibleWebApks.isVisible(webAppId)
     }
 
     /** @return 更新に必要な情報が揃わなければ null */
@@ -39,11 +42,7 @@ internal class WebAppApkUpdater(
         val manifest = HomeScreenIconFetcher.fetchManifest(pageUrl = webApp.startUrl, webAppManifestJson = null)
         // 一時的な失敗で、今のアイコンや設定を失わないようにする
         if (!manifest.isComplete) return null
-        val icon = if (manifest.maskableIcon == null) {
-            fetchAddToHomeScreenIcon(pageUrl = webApp.startUrl)?.let { WebApkIcon(bitmap = it, isMaskable = false) }
-        } else {
-            WebApkIcon(bitmap = manifest.maskableIcon, isMaskable = true)
-        } ?: return null
+        val icon = fetchIcon(pageUrl = webApp.startUrl, manifest = manifest) ?: return null
         return Update(
             installed = installed,
             contents = WebApkContents(
@@ -52,9 +51,26 @@ internal class WebAppApkUpdater(
                 icon = icon,
                 shortcuts = manifest.shortcuts,
                 shareTarget = manifest.shareTarget,
-                display = manifest.display,
+                // サイトのマニフェストからは読み取れない書き方の色がある
+                display = manifest.display.copy(
+                    backgroundColor = manifest.display.backgroundColor ?: installed.display?.backgroundColor,
+                ),
             ),
         )
+    }
+
+    /** サイトがアイコンを指定していれば、取得に失敗しても favicon などで代用しない */
+    private suspend fun fetchIcon(pageUrl: String, manifest: WebAppManifestInfo): WebApkIcon? {
+        return if (manifest.maskableIcon != null) {
+            WebApkIcon(bitmap = manifest.maskableIcon, isMaskable = true)
+        } else {
+            val bitmap = if (manifest.iconUrls.isEmpty()) {
+                fetchAddToHomeScreenIcon(pageUrl = pageUrl)
+            } else {
+                HomeScreenIconFetcher.fetchFirstIcon(manifest.iconUrls)
+            }
+            bitmap?.let { WebApkIcon(bitmap = it, isMaskable = false) }
+        }
     }
 
     private class Update(
