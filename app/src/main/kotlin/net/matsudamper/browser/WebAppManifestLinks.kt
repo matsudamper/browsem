@@ -61,8 +61,11 @@ internal data class WebAppManifestLinks(
         }
 
         private fun isInScope(uri: URI, scope: URI): Boolean {
-            return isSameOrigin(uri, scope) && uri.path.orEmpty().startsWith(scope.path.orEmpty())
+            return isSameOrigin(uri, scope) && encodedPath(uri).startsWith(encodedPath(scope))
         }
+
+        /** %2F と / は別の文字として扱われるため、デコードせずに比べる。日本語などはエンコードして揃える */
+        private fun encodedPath(uri: URI): String = URI(uri.toASCIIString()).rawPath.orEmpty()
 
         private fun isSameOrigin(first: URI, second: URI): Boolean {
             return first.scheme.equals(second.scheme, ignoreCase = true) &&

@@ -81,7 +81,16 @@ class WebAppManifestLinksTest {
 
         assertTrue(links.contains("https://example.com/app/page?q=a|b#c"))
         assertFalse(links.contains("https://example.com/login"))
+        assertFalse(links.contains("https://example.com/app%2Fpage"))
         assertFalse(links.contains("https://other.example.org/app/"))
+    }
+
+    @Test
+    fun `日本語の範囲は、エンコードの有無に関係なく判定する`() {
+        val links = WebAppManifestLinks(startUrl = "https://example.com/日本/", scope = "https://example.com/日本/")
+
+        assertTrue(links.contains("https://example.com/%E6%97%A5%E6%9C%AC/page"))
+        assertTrue(links.contains("https://example.com/日本/page"))
     }
 
     private fun parse(json: String): WebAppManifestLinks? {
