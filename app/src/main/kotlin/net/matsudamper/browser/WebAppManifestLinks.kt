@@ -50,7 +50,16 @@ internal data class WebAppManifestLinks(
 
         private fun isSameOrigin(first: URI, second: URI): Boolean {
             return first.scheme.equals(second.scheme, ignoreCase = true) &&
-                first.rawAuthority.equals(second.rawAuthority, ignoreCase = true)
+                first.host.equals(second.host, ignoreCase = true) &&
+                effectivePort(first) == effectivePort(second)
+        }
+
+        private fun effectivePort(uri: URI): Int {
+            return when {
+                uri.port != -1 -> uri.port
+                uri.scheme.equals("https", ignoreCase = true) -> 443
+                else -> 80
+            }
         }
     }
 }
