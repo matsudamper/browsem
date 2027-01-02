@@ -22,6 +22,7 @@ import net.matsudamper.browser.data.ProfileData
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.WebAppData
+import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
 import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
@@ -45,15 +46,13 @@ internal class WebAppsScreenViewModel(
             viewModelStateFlow.update { it.copy(deleteTarget = null) }
             // 確定直後に画面を閉じても、アイコンの無効化と DB 削除の途中で止めて登録だけ残さないよう、キャンセルさせない
             viewModelScope.launch(NonCancellable) {
+                // アンインストールはユーザーが断れるため、先に済ませてから登録とアイコンを消す
+                if (!uninstallWebApk(target.id)) return@launch
                 val isDisabled = withContext(Dispatchers.IO) {
                     webAppShortcutManager.disableShortcut(webAppId = target.id, title = target.title)
                 }
                 if (isDisabled) {
                     webAppRepository.deleteWebApp(target.id)
-                    val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(target.id) }
-                    if (installedWebApk != null) {
-                        webApkManager.requestUninstall(installedWebApk)
-                    }
                 } else {
                     eventHandler.trySend { it.onDeleteFailed() }
                 }
@@ -128,6 +127,12 @@ internal class WebAppsScreenViewModel(
                     }
                 }
         }
+    }
+
+    /** @return APK がインストールされているのに削除されなければ false */
+    private suspend fun uninstallWebApk(webAppId: WebAppId): Boolean {
+        val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(webAppId) }
+        return installedWebApk == null || webApkManager.uninstall(installedWebApk)
     }
 
     /**

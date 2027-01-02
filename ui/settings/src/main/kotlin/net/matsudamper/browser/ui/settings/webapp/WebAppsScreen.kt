@@ -147,7 +147,7 @@ internal fun WebAppsScreen(
         AlertDialog(
             onDismissRequest = deleteConfirmDialog.listener::onDismiss,
             title = { Text("確認") },
-            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。APKをインストールしている場合は、続けてアンインストールの確認が表示されます。") },
+            text = { Text("「${deleteConfirmDialog.title}」を削除しますか？ホームのアイコンは「削除済み」になり使えなくなります。アイコン自体は長押しでホームから削除してください。APKをインストールしている場合は、続けて表示されるアンインストールの確認で許可すると削除されます。") },
             confirmButton = {
                 TextButton(
                     onClick = deleteConfirmDialog.listener::onConfirm,

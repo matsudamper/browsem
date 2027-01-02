@@ -2,11 +2,9 @@ package net.matsudamper.browser.feature.webapk
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.net.Uri
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.IOException
@@ -31,8 +29,7 @@ class WebApkManager(
 ) {
     private val packageManager = context.packageManager
     private val packageNames = WebApkPackageNames(context.packageName)
-    private val foregroundActivityStarter = ForegroundActivityStarter(context)
-    private val installer = WebApkPackageInstaller(context, foregroundActivityStarter)
+    private val installer = WebApkPackageInstaller(context, ForegroundActivityStarter(context))
 
     suspend fun install(request: WebApkInstallRequest): WebApkInstallResult {
         val packageName = packageNames.fromWebAppId(request.webAppId)
@@ -84,12 +81,8 @@ class WebApkManager(
             .toSet()
     }
 
-    /** OS の確認画面を開く。実際に削除するかはユーザーが決める */
-    suspend fun requestUninstall(installed: InstalledWebApk) {
-        foregroundActivityStarter.start(
-            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", installed.packageName, null)),
-        )
-    }
+    /** @return ユーザーが確認画面で断るなどして削除されなければ false */
+    suspend fun uninstall(installed: InstalledWebApk): Boolean = installer.uninstall(installed.packageName)
 
     private suspend fun buildAndInstall(
         packageName: String,
