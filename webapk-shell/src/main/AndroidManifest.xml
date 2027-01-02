@@ -34,7 +34,6 @@
         </activity>
         <activity
             android:name=".WebApkLinkActivity"
-            android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
