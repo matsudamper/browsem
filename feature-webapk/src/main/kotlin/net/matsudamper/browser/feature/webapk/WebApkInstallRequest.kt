@@ -1,6 +1,5 @@
 package net.matsudamper.browser.feature.webapk
 
-import android.graphics.Bitmap
 import net.matsudamper.browser.data.WebAppId
 
 /**
@@ -12,7 +11,7 @@ data class WebApkInstallRequest(
     val label: String,
     val launchUri: String,
     val scope: String,
-    val icon: Bitmap?,
+    val icon: WebApkIcon?,
 )
 
 sealed interface WebApkInstallResult {

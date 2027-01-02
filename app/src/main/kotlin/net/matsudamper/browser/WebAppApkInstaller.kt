@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
+import net.matsudamper.browser.feature.webapk.WebApkIcon
 import net.matsudamper.browser.feature.webapk.WebApkInstallRequest
 import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 import net.matsudamper.browser.feature.webapk.WebApkManager
@@ -89,13 +90,18 @@ internal class WebAppApkInstaller(
         manifest: WebAppManifestInfo,
         favicon: Bitmap?,
     ): WebApkInstallResult {
+        val icon = if (manifest.maskableIcon != null) {
+            WebApkIcon(bitmap = manifest.maskableIcon, isMaskable = true)
+        } else {
+            favicon?.let { WebApkIcon(bitmap = it, isMaskable = false) }
+        }
         val result = webApkManager.install(
             WebApkInstallRequest(
                 webAppId = launchInfo.webAppId,
                 label = label,
                 launchUri = WebAppLaunchUri.create(launchInfo).toString(),
                 scope = manifest.links.scope,
-                icon = favicon,
+                icon = icon,
             ),
         )
         if (result is WebApkInstallResult.Installed) {

@@ -19,6 +19,7 @@ import org.json.JSONObject
 
 internal data class WebAppManifestInfo(
     val links: WebAppManifestLinks,
+    val maskableIcon: Bitmap?,
 )
 
 internal object HomeScreenIconFetcher {
@@ -58,7 +59,7 @@ internal object HomeScreenIconFetcher {
                 }
             }
         }
-        return info ?: WebAppManifestInfo(links = WebAppManifestLinks.ofPage(pageUrl))
+        return info ?: WebAppManifestInfo(links = WebAppManifestLinks.ofPage(pageUrl), maskableIcon = null)
     }
 
     private fun fetchManifestBlocking(pageUrl: String, webAppManifestJson: String?): WebAppManifestInfo? {
@@ -84,6 +85,15 @@ internal object HomeScreenIconFetcher {
                 manifestUrl = manifest.finalUri.toString(),
                 pageUrl = pageUrl,
             ) ?: WebAppManifestLinks.ofPage(pageUrl),
+            maskableIcon = parseManifestIconCandidates(
+                manifestJson = manifest.body,
+                fallbackBaseUri = manifest.finalUri,
+                source = IconSource.LinkedManifest,
+            )
+                .filter { it.isMaskable }
+                .map { it.withScalableSize() }
+                .sortedByDescending { it.size }
+                .firstNotNullOfOrNull { fetchBitmap(it.url) },
         )
     }
 
@@ -176,6 +186,7 @@ internal object HomeScreenIconFetcher {
                     size = effectiveSize,
                     type = attributes["type"],
                     source = IconSource.Html,
+                    isMaskable = false,
                 )
             }
         }
@@ -231,6 +242,7 @@ internal object HomeScreenIconFetcher {
                         size = parseIconSize(icon.optString("sizes")),
                         type = icon.optString("type").takeIf { it.isNotBlank() },
                         source = source,
+                        isMaskable = purposeTokens != null && "maskable" in purposeTokens,
                     ),
                 )
             }
@@ -252,6 +264,7 @@ internal object HomeScreenIconFetcher {
                     size = 0,
                     type = null,
                     source = IconSource.Fallback,
+                    isMaskable = false,
                 )
             }
         }
@@ -429,6 +442,7 @@ internal object HomeScreenIconFetcher {
         val size: Int,
         val type: String?,
         val source: IconSource,
+        val isMaskable: Boolean,
     )
 
     private enum class IconSource(val priority: Int) {
