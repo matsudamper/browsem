@@ -29,6 +29,7 @@ import net.matsudamper.browser.WebApkHostActivity
 import net.matsudamper.browser.WebAppApkInstaller
 import net.matsudamper.browser.WebAppBrowserViewModel
 import net.matsudamper.browser.WebAppLaunchRequest
+import net.matsudamper.browser.WebAppRenamer
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.WebAuthnCompatStartup
 import net.matsudamper.browser.WebExtensionActionController
@@ -382,6 +383,19 @@ internal fun webApkManager(context: Context): WebApkManager {
 }
 
 @Single
+internal fun webAppRenamer(
+    webAppRepository: WebAppRepository,
+    webAppShortcutManager: WebAppShortcutManager,
+    webApkManager: WebApkManager,
+): WebAppRenamer {
+    return WebAppRenamer(
+        webAppRepository = webAppRepository,
+        webAppShortcutManager = webAppShortcutManager,
+        webApkManager = webApkManager,
+    )
+}
+
+@Single
 internal fun webAppApkInstaller(
     context: Context,
     applicationCoroutineScope: CoroutineScope,
@@ -646,6 +660,7 @@ internal fun webAppsScreenViewModel(
     webAppShortcutManager: WebAppShortcutManager,
     webApkManager: WebApkManager,
     webAppApkInstaller: WebAppApkInstaller,
+    webAppRenamer: WebAppRenamer,
 ): WebAppsScreenViewModel {
     return WebAppsScreenViewModel(
         webAppRepository = webAppRepository,
@@ -653,6 +668,7 @@ internal fun webAppsScreenViewModel(
         webAppShortcutManager = webAppShortcutManager,
         webApkManager = webApkManager,
         webAppApkInstaller = webAppApkInstaller,
+        webAppRenamer = webAppRenamer,
     )
 }
 

@@ -16,14 +16,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.matsudamper.browser.AddToHomeScreenTarget
 import net.matsudamper.browser.WebAppApkInstaller
+import net.matsudamper.browser.WebAppRenamer
 import net.matsudamper.browser.WebAppShortcutManager
 import net.matsudamper.browser.data.ProfileData
 import net.matsudamper.browser.data.ProfileId
 import net.matsudamper.browser.data.ProfileRepository
 import net.matsudamper.browser.data.WebAppData
-import net.matsudamper.browser.data.WebAppId
 import net.matsudamper.browser.data.WebAppRepository
-import net.matsudamper.browser.feature.webapk.WebApkInstallResult
 import net.matsudamper.browser.feature.webapk.WebApkManager
 import net.matsudamper.browser.requestPinRegisteredWebAppToHome
 import net.matsudamper.browser.ui.settings.webapp.WebAppsScreenUiState
@@ -34,6 +33,7 @@ internal class WebAppsScreenViewModel(
     private val webAppShortcutManager: WebAppShortcutManager,
     private val webApkManager: WebApkManager,
     private val webAppApkInstaller: WebAppApkInstaller,
+    private val webAppRenamer: WebAppRenamer,
 ) : ViewModel() {
     val eventHandler = Channel<(Event) -> Unit>(Channel.UNLIMITED)
 
@@ -71,10 +71,8 @@ internal class WebAppsScreenViewModel(
             viewModelStateFlow.update { it.copy(renameTarget = null) }
             // 確定直後に画面を閉じても、アイコンと DB の名前が食い違ったまま止まらないよう、キャンセルさせない
             viewModelScope.launch(NonCancellable) {
-                // 一覧の名前とアイコンの名前を食い違わせないよう、アイコンを書き換えられたときだけ名前を変える
-                if (updateIconLabels(webApp = target, label = title)) {
-                    webAppRepository.renameWebApp(target.id, title)
-                } else {
+                val isRenamed = webAppRenamer.rename(webAppId = target.id, title = title)
+                if (!isRenamed) {
                     eventHandler.trySend { it.onRenameFailed() }
                 }
             }
@@ -130,29 +128,6 @@ internal class WebAppsScreenViewModel(
                     }
                 }
         }
-    }
-
-    /**
-     * ショートカットと APK の名前を変える。
-     * APK の更新はユーザーが断れるため後に行い、更新されなければ、確認なしで変えられるショートカットを元の名前に戻す。
-     */
-    private suspend fun updateIconLabels(webApp: WebAppData, label: String): Boolean {
-        val isShortcutUpdated = updateShortcutLabel(webApp.id, label)
-        val isUpdated = isShortcutUpdated && updateInstalledWebApkLabel(webApp.id, label)
-        if (isShortcutUpdated && !isUpdated) {
-            updateShortcutLabel(webApp.id, webApp.title)
-        }
-        return isUpdated
-    }
-
-    private suspend fun updateShortcutLabel(webAppId: WebAppId, label: String): Boolean {
-        return withContext(Dispatchers.IO) { webAppShortcutManager.updateLabel(webAppId = webAppId, label = label) }
-    }
-
-    /** @return APK がインストールされているのに更新できなければ false */
-    private suspend fun updateInstalledWebApkLabel(webAppId: WebAppId, label: String): Boolean {
-        val installedWebApk = withContext(Dispatchers.IO) { webApkManager.findInstalled(webAppId) }
-        return installedWebApk == null || webApkManager.updateLabel(installedWebApk, label) is WebApkInstallResult.Installed
     }
 
     /**
