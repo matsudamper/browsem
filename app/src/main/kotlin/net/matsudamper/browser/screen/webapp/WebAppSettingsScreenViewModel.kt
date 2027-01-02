@@ -79,6 +79,7 @@ internal class WebAppSettingsScreenViewModel(
                 themeMode = settings.themeMode,
                 uiState = WebAppSettingsScreenUiState(
                     title = webApp.title,
+                    startUrl = webApp.startUrl,
                     toolbarSwitchChecked = webApp.toolbarVisible ?: toolbarDefault,
                     renameDialog = if (renameDialogVisible) {
                         WebAppRenameDialogUiState(currentTitle = webApp.title, listener = renameDialogListener)

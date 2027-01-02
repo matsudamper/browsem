@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 @Stable
 data class WebAppSettingsScreenUiState(
     val title: String,
+    val startUrl: String,
     val toolbarSwitchChecked: Boolean,
     val renameDialog: WebAppRenameDialogUiState?,
     val callbacks: Callbacks,

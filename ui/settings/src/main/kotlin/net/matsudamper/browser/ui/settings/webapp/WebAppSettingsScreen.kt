@@ -87,6 +87,10 @@ fun WebAppSettingsScreen(
                     .clickable(onClick = uiState.callbacks::onClickTitle),
             )
             ListItem(
+                headlineContent = { Text("開始URL") },
+                supportingContent = { Text(uiState.startUrl) },
+            )
+            ListItem(
                 headlineContent = { Text("アドレスバーを表示") },
                 supportingContent = { Text("オフにしても、アプリの範囲外のページでは表示します") },
                 trailingContent = {
@@ -127,6 +131,7 @@ private fun PreviewWebAppSettingsScreen() {
         WebAppSettingsScreen(
             uiState = WebAppSettingsScreenUiState(
                 title = "Example",
+                startUrl = "https://example.com/very/long/path/to/start?query=value&another=value",
                 toolbarSwitchChecked = true,
                 renameDialog = null,
                 callbacks = PreviewCallbacks,
