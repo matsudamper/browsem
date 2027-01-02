@@ -115,6 +115,9 @@ class WebApkManager(
             WebApkInstallResult.Failed(e.message)
         } catch (e: IOException) {
             WebApkInstallResult.Failed(e.message)
+        } catch (e: SecurityException) {
+            // ユーザー制限などでインストールが禁止されている場合
+            WebApkInstallResult.Failed(e.message)
         } catch (e: GeneralSecurityException) {
             WebApkInstallResult.Failed(e.message)
         } finally {
