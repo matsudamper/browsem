@@ -18,6 +18,7 @@ import org.json.JSONObject
  */
 internal class WebApkShortcutPublisher(private val context: Context) {
     private val shortcutManager = context.getSystemService(ShortcutManager::class.java)
+    private val iconRenderer = WebApkShortcutIconRenderer(context)
 
     fun publish() {
         shortcutManager.setDynamicShortcuts(createShortcuts())
@@ -58,7 +59,7 @@ internal class WebApkShortcutPublisher(private val context: Context) {
     private fun createToolbarShortcut(): ShortcutInfo {
         return ShortcutInfo.Builder(context, TOOLBAR_SHORTCUT_ID)
             .setShortLabel("アドレスバーを表示")
-            .setIcon(Icon.createWithResource(context, context.applicationInfo.icon))
+            .setIcon(iconRenderer.renderAppIcon())
             .setIntent(
                 createOpenPageIntent(context = context, pageUrl = null)
                     .setAction(WebApkLaunchActivity.ACTION_SHOW_TOOLBAR),
@@ -75,7 +76,7 @@ internal class WebApkShortcutPublisher(private val context: Context) {
             null
         }
         return if (bitmap == null) {
-            Icon.createWithResource(context, context.applicationInfo.icon)
+            iconRenderer.renderAppIcon()
         } else {
             Icon.createWithAdaptiveBitmap(bitmap)
         }
