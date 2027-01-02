@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WEBAPK_ で始まる値は :webapk-builder の WebApkTemplate が端末上で置き換える -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/webapk_icon"
+        android:label="WEBAPK_LABEL"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight"
+        tools:ignore="HardcodedText">
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.HOST_PACKAGE"
+            android:value="WEBAPK_HOST_PACKAGE" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.HOST_ACTIVITY"
+            android:value="WEBAPK_HOST_ACTIVITY" />
+        <meta-data
+            android:name="net.matsudamper.browser.webapk.LAUNCH_URI"
+            android:value="WEBAPK_LAUNCH_URI" />
+
+        <activity
+            android:name=".WebApkLaunchActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
